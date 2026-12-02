@@ -186,7 +186,6 @@ def clean_json_response(raw_text: str) -> dict | list:
     end = text.rfind("}")
     if start != -1 and end != -1:
         text = text[start:end + 1]
-    # Oxirgi ortiqcha vergullarni tozalash (trailing commas)
     text = re.sub(r",\s*([}\]])", r"\1", text)
     return json.loads(text)
 
@@ -248,6 +247,8 @@ def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpo
 def generate_full_presentation_data(source_text: str, outline_data: dict, prompt_lang: str, purpose: str, notes: str) -> dict:
     sections = outline_data.get("section_titles", [])
     entropy_seed = random.randint(10000, 99999)
+    safe_main = outline_data.get("main_title", "TAQDIMOT").replace('"', "'")
+    safe_sub = outline_data.get("subtitle", "").replace('"', "'")
     prompt = f"""
     Sen dunyo darajasidagi taqdimot dizayneri va tahlilchisan (Gamma AI kabi).
     Har bir taqdimot QOR PARCHASI kabi mutlaqo noyob bo'lishi shart — oldingi dizaynlarni aslo takrorlama!
@@ -286,8 +287,8 @@ def generate_full_presentation_data(source_text: str, outline_data: dict, prompt
             "corner_style": "rounded",
             "cover_variant": 2
         }},
-        "main_title": "{outline_data.get('main_title', 'TAQDIMOT').replace('"', "'")}",
-        "subtitle": "{outline_data.get('subtitle', '').replace('"', "'")}",
+        "main_title": "{safe_main}",
+        "subtitle": "{safe_sub}",
         "cover_image": "english 2-3 words keyword for main cover photo",
         "slides": [
             {{
@@ -373,22 +374,25 @@ def build_snowflake_theme(dna: dict) -> dict:
 
 
 def add_slide_transition(slide, style: str = "fade"):
-    transitions = {
-        "fade": '<p:transition xmlns:p="[http://schemas.openxmlformats.org/presentationml/2006/main](http://schemas.openxmlformats.org/presentationml/2006/main)" spd="med"><p:fade/></p:transition>',
-        "push": '<p:transition xmlns:p="[http://schemas.openxmlformats.org/presentationml/2006/main](http://schemas.openxmlformats.org/presentationml/2006/main)" spd="med"><p:push dir="r"/></p:transition>',
-        "wipe": '<p:transition xmlns:p="[http://schemas.openxmlformats.org/presentationml/2006/main](http://schemas.openxmlformats.org/presentationml/2006/main)" spd="med"><p:wipe dir="d"/></p:transition>',
-        "uncover": '<p:transition xmlns:p="[http://schemas.openxmlformats.org/presentationml/2006/main](http://schemas.openxmlformats.org/presentationml/2006/main)" spd="med"><p:uncover dir="l"/></p:transition>',
-        "cover": '<p:transition xmlns:p="[http://schemas.openxmlformats.org/presentationml/2006/main](http://schemas.openxmlformats.org/presentationml/2006/main)" spd="med"><p:cover dir="u"/></p:transition>',
-        "split": '<p:transition xmlns:p="[http://schemas.openxmlformats.org/presentationml/2006/main](http://schemas.openxmlformats.org/presentationml/2006/main)" spd="med"><p:split orient="vert" dir="out"/></p:transition>',
+    ns = "http://" + "schemas.openxmlformats.org/presentationml/2006/main"
+    effects = {
+        "fade": "<p:fade/>",
+        "push": '<p:push dir="r"/>',
+        "wipe": '<p:wipe dir="d"/>',
+        "uncover": '<p:uncover dir="l"/>',
+        "cover": '<p:cover dir="u"/>',
+        "split": '<p:split orient="vert" dir="out"/>',
     }
-    slide._element.append(parse_xml(transitions.get(style, transitions["fade"])))
+    effect_tag = effects.get(style, "<p:fade/>")
+    xml_str = f'<p:transition xmlns:p="{ns}" spd="med">{effect_tag}</p:transition>'
+    slide._element.append(parse_xml(xml_str))
 
 
 def search_wikimedia_image(query: str) -> str | None:
     """Wikimedia Commons API orqali mavzuga aniq mos HD rasm URL manzilini topadi."""
     headers = {"User-Agent": "SlaydAIAgent/2.0 (Educational Presentation Bot)"}
     try:
-        api_url = "[https://commons.wikimedia.org/w/api.php](https://commons.wikimedia.org/w/api.php)"
+        api_url = "https://" + "commons.wikimedia.org/w/api.php"
         params = {
             "action": "query",
             "format": "json",
@@ -427,9 +431,11 @@ def fetch_cropped_image(query: str, width_px: int, height_px: int, seed: int) ->
         urls.append(wiki_url)
 
     encoded = urllib.parse.quote(query)
+    base_lorem = "https://" + "loremflickr.com"
+    base_picsum = "https://" + "picsum.photos"
     urls.extend([
-        f"[https://loremflickr.com/](https://loremflickr.com/){width_px}/{height_px}/{encoded}?lock={seed}",
-        f"[https://picsum.photos/seed/](https://picsum.photos/seed/){seed}/{width_px}/{height_px}"
+        f"{base_lorem}/{width_px}/{height_px}/{encoded}?lock={seed}",
+        f"{base_picsum}/seed/{seed}/{width_px}/{height_px}"
     ])
 
     for url in urls:
