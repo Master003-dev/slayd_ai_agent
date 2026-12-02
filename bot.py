@@ -1,5 +1,6 @@
 import os
 import io
+import re
 import json
 import time
 import random
@@ -177,13 +178,17 @@ def extract_text_from_file(file_path: str, ext: str) -> str:
 
 def clean_json_response(raw_text: str) -> dict | list:
     text = raw_text.strip()
-    if text.startswith("```json"):
-        text = text[7:]
-    elif text.startswith("```"):
-        text = text[3:]
-    if text.endswith("```"):
-        text = text[:-3]
-    return json.loads(text.strip())
+    if "```" in text:
+        match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text)
+        if match:
+            text = match.group(1).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end != -1:
+        text = text[start:end + 1]
+    # Oxirgi ortiqcha vergullarni tozalash (trailing commas)
+    text = re.sub(r",\s*([}\]])", r"\1", text)
+    return json.loads(text)
 
 
 def call_gemini_with_retry(prompt: str) -> str:
@@ -218,7 +223,7 @@ def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpo
     Foydalanuvchining qo'shimcha talablari: {notes or "Standart chuqur yoritish"}
 
     Shu asosda {prompt_lang} {slide_count} ta slayddan iborat chuqur va mantiqiy taqdimot rejasini tuz.
-    Javobni FAQAT quyidagi JSON formatida qaytar:
+    MUHIM: Javobni FAQAT yaroqli (valid) JSON formatida qaytar. Matn ichida qo'shtirnoq (") ishlatma, uning o'rniga yakka tirnoq (') ishlat.
     {{
         "short_topic": "Taqdimotning 2-4 so'zli qisqa nomi",
         "main_title": "ASOSIY MUQOVA SARLAVHASI",
@@ -230,6 +235,12 @@ def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpo
     }}
     Eslatma: "section_titles" ro'yxatida aynan {inner_count} ta sarlavha bo'lsin.
     """
+    for _ in range(2):
+        try:
+            raw = call_gemini_with_retry(prompt)
+            return clean_json_response(raw)
+        except json.JSONDecodeError:
+            time.sleep(1)
     raw = call_gemini_with_retry(prompt)
     return clean_json_response(raw)
 
@@ -257,7 +268,7 @@ def generate_full_presentation_data(source_text: str, outline_data: dict, prompt
        - "fun_fact": Mavzuga oid chuqur ekspert xulosasi yoki kam ma'lum bo'lgan fakt.
        - "image_query_1" va "image_query_2": Wikimedia/Wikipedia bazasidan haqiqiy, aniq rasm topish uchun ingliz tilida 2-3 so'zli aniq qidiruv so'rovi (masalan: "Persian cat portrait", "Samarkand Registan architecture", "Artificial intelligence neural network").
 
-    Javobni FAQAT quyidagi JSON formatida qaytar:
+    MUHIM QOIDA: Javobni FAQAT toza, yaroqli (valid) JSON formatida qaytar. JSON qiymatlari (matnlar) ichida ASLO ikkitalik qo'shtirnoq (") ishlatma, uning o'rniga yakka tirnoq (') yoki « » belgisini ishlat!
     {{
         "design_dna": {{
             "bg": [15, 23, 42],
@@ -275,8 +286,8 @@ def generate_full_presentation_data(source_text: str, outline_data: dict, prompt
             "corner_style": "rounded",
             "cover_variant": 2
         }},
-        "main_title": "{outline_data.get('main_title', 'TAQDIMOT')}",
-        "subtitle": "{outline_data.get('subtitle', '')}",
+        "main_title": "{outline_data.get('main_title', 'TAQDIMOT').replace('"', "'")}",
+        "subtitle": "{outline_data.get('subtitle', '').replace('"', "'")}",
         "cover_image": "english 2-3 words keyword for main cover photo",
         "slides": [
             {{
@@ -312,6 +323,12 @@ def generate_full_presentation_data(source_text: str, outline_data: dict, prompt
     "cover_variant" 1, 2, 3 yoki 4 bo'lsin.
     "title_font" va "body_font" quyidagilardan har xil tanlansin: "Calibri", "Georgia", "Arial", "Trebuchet MS", "Verdana", "Segoe UI", "Times New Roman".
     """
+    for _ in range(2):
+        try:
+            raw = call_gemini_with_retry(prompt)
+            return clean_json_response(raw)
+        except json.JSONDecodeError:
+            time.sleep(1.5)
     raw = call_gemini_with_retry(prompt)
     return clean_json_response(raw)
 
@@ -517,7 +534,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
     cover_variant = th["cover_variant"]
 
     if cover_variant == 1:
-        # O'ngda HD rasm, chapda vertikal aksent chiziq va matn
         set_slide_bg(s0, th["bg"])
         cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 800, 1000, seed=rand_seed)
         if cover_img:
@@ -532,7 +548,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
         add_text(s0, Inches(1.15), Inches(4.35), Inches(6.3), Inches(1.2), data.get("subtitle", cfg["subtitle"]), size=16, color=th["accent_2"], align=PP_ALIGN.LEFT, font_name=b_font)
 
     elif cover_variant == 2:
-        # To'liq ekranli HD fon + markaziy suzuvchi karta
         cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 1600, 900, seed=rand_seed)
         if cover_img:
             s0.shapes.add_picture(cover_img, 0, 0, width=prs.slide_width, height=prs.slide_height)
@@ -544,7 +559,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
         add_text(s0, Inches(2.0), Inches(4.3), Inches(9.333), Inches(1.0), data.get("subtitle", cfg["subtitle"]), size=17, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
 
     elif cover_variant == 3:
-        # Chapda rasm, o'ngda ikki rangli geometrik blok
         set_slide_bg(s0, th["bg"])
         cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 750, 950, seed=rand_seed)
         if cover_img:
@@ -560,7 +574,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
         add_text(s0, Inches(6.7), Inches(4.45), Inches(5.5), Inches(1.3), data.get("subtitle", cfg["subtitle"]), size=16, color=th["accent"], align=PP_ALIGN.LEFT, font_name=b_font)
 
     else:
-        # Tepa banner rasm + pastda keng sarlavha
         set_slide_bg(s0, th["bg"])
         cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 1600, 600, seed=rand_seed)
         if cover_img:
@@ -591,7 +604,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
         q2 = item.get("image_query_2", "science")
 
         if layout_type == 0:
-            # Chapda to'liq rasm, o'ngda chuqur tahlil + 2 ustun
             set_slide_bg(slide, th["bg"])
             img = fetch_cropped_image(q1, 700, 1000, seed=rand_seed + idx + 1)
             if img:
@@ -628,7 +640,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
             add_fun_fact_box(slide, Inches(4.9), Inches(5.85), Inches(7.8), Inches(1.15), cfg["fun_fact"], fun_fact, th)
 
         elif layout_type == 1:
-            # Chapda chuqur matn, o'ngda katta rasm, pastda 4 ta metrika kartasi
             set_slide_bg(slide, th["bg"])
             add_styled_card(slide, Inches(0.6), Inches(0.4), Inches(0.95), Inches(0.32), th["card_alt"], th["border"], 1, rad)
             add_text(slide, Inches(0.6), Inches(0.45), Inches(0.95), Inches(0.25), badge, size=11, bold=True, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
@@ -652,7 +663,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
                 add_text(slide, c_left + Inches(0.18), Inches(6.08), card_w - Inches(0.36), Inches(0.75), st.get("value", ""), size=13, bold=True, color=th["text"], font_name=b_font)
 
         elif layout_type == 2:
-            # Chapda vertikal rasm + o'rtada 4 ta statistika kartasi + o'ngda chuqur tahlil
             set_slide_bg(slide, th["bg"])
             img = fetch_cropped_image(q1, 520, 950, seed=rand_seed + idx + 21)
             if img:
@@ -684,7 +694,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
             add_fun_fact_box(slide, Inches(6.7), Inches(5.75), Inches(6.0), Inches(1.2), cfg["fun_fact"], fun_fact, th)
 
         elif layout_type == 3:
-            # Tepada 2 ta yonma-yon HD rasm, pastda keng tahlil
             set_slide_bg(slide, th["bg"])
             img1 = fetch_cropped_image(q1, 850, 460, seed=rand_seed + idx + 31)
             img2 = fetch_cropped_image(q2, 850, 460, seed=rand_seed + idx + 41)
@@ -710,7 +719,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
             add_fun_fact_box(slide, Inches(0.65), Inches(5.9), Inches(12.0), Inches(1.1), cfg["fun_fact"], fun_fact, th)
 
         elif layout_type == 4:
-            # To'liq ekranli HD fon + suzuvchi shaffof uslubdagi panel
             bg_img = fetch_cropped_image(q1, 1600, 900, seed=rand_seed + idx + 51)
             if bg_img:
                 slide.shapes.add_picture(bg_img, 0, 0, width=prs.slide_width, height=prs.slide_height)
@@ -743,7 +751,6 @@ def create_presentation(data: dict, filename: str, cfg: dict):
             add_fun_fact_box(slide, inner_left, Inches(5.7), Inches(5.6), Inches(1.15), cfg["fun_fact"], fun_fact, th)
 
         else:
-            # 3 ustunli Bento-grid (Chapda ma'lumot, o'rtada kartochkalar, o'ngda rasm)
             set_slide_bg(slide, th["bg"])
             add_text(slide, Inches(0.65), Inches(0.45), Inches(8.0), Inches(0.6), f"{badge} • {title.upper()}", size=24, bold=True, color=th["title"], font_name=t_font)
             add_text(slide, Inches(0.65), Inches(1.08), Inches(8.0), Inches(0.32), tagline, size=13, bold=True, color=th["accent_2"], font_name=b_font)
@@ -859,7 +866,6 @@ async def text_handler(message: types.Message):
     cfg = LANG_CONFIG[user_langs.get(uid, "🇺🇿 O'zbekcha")]
     session = user_sessions.get(uid)
 
-    # Agar foydalanuvchi qo'shimcha talab yozish bosqichida bo'lsa
     if session and session.get("step") == "awaiting_notes":
         session["notes"] = message.text
         session["step"] = "outline"
@@ -867,7 +873,6 @@ async def text_handler(message: types.Message):
         await build_and_send_outline(uid, wait_msg, cfg)
         return
 
-    # Yangi mavzu kiritilganda
     user_sessions[uid] = {
         "source_text": message.text,
         "display_topic": message.text[:40],
