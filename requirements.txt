@@ -1,0 +1,6 @@
+aiogram
+google-genai
+python-pptx
+requests
+Pillow
+python-dotenv
