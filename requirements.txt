@@ -2,6 +2,7 @@ aiogram
 google-genai
 python-pptx
 python-docx
+pypdf
 requests
 Pillow
 python-dotenv
