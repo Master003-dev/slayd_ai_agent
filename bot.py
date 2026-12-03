@@ -27,7 +27,7 @@ from pptx import Presentation
 from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE
 from pptx.oxml import parse_xml
 
 # Serverda muhit o'zgaruvchilaridan (ENV) oladi
@@ -38,7 +38,6 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# Foydalanuvchi holati (xotirada)
 user_langs = {}
 user_sessions = {}
 
@@ -50,19 +49,13 @@ LANG_CONFIG = {
         "choose_purpose": "🎯 *2-qadam: Taqdimot maqsadi va chuqurligini tanlang:*",
         "ask_notes": "✍️ *3-qadam: Qo'shimcha talab yoki urg'u beriladigan jihat bormi?*\n\nMasalan: _\"Ko'proq raqamlar va tarixiy faktlar bo'lsin\"_ deb yozing yoki **\"⏭ O'tkazib yuborish\"** tugmasini bosing:",
         "skip_btn": "⏭ O'tkazib yuborish",
-        "making_outline": "🧠 Mavzu chuqur tahlil qilinib, noyob dizayn va reja tuzilmoqda...",
+        "making_outline": "🧠 Mavzu tahlil qilinib, reja tuzilmoqda...",
         "outline_title": "📋 *Taqdimot rejasi:*\n\n{outline}\n\nTasdiqlaysizmi?",
         "btn_approve": "✅ Tasdiqlash va yaratish",
         "btn_regen": "🔄 Rejani qayta tuzish",
-        "wait": "⏳ HD rasmlar qidirilmoqda va mutlaqo noyob dizayndagi taqdimot yig'ilmoqda (25-45 soniya)...",
-        "done": "✅ \"{topic}\" mavzusidagi noyob taqdimotingiz tayyor!\n💡 *Maslahat:* PowerPoint'da ochib *F5* bossangiz, barcha animatsiyalar ishlaydi.",
+        "wait": "🎨 Gemini noldan noyob dizayn, aniq koordinatalar va HD rasmlar bilan taqdimot chizmoqda (30-50 soniya)...",
+        "done": "✅ \"{topic}\" mavzusidagi mutlaqo noyob taqdimotingiz tayyor!\n💡 *Maslahat:* PowerPoint'da ochib *F5* bossangiz, barcha animatsiyalar ishlaydi.",
         "pdf_caption": "📄 Telefon uchun qulay PDF ko'rinishi",
-        "subtitle": "Sun'iy intellekt yordamida yaratildi",
-        "key_facts": "Asosiy ko'rsatkichlar",
-        "famous_for": "Chuqur tahlil va jihatlar",
-        "fun_fact": "Muhim fakt:",
-        "conclusion_title": "XULOSA VA YAKUNIY TAHLIL",
-        "conclusion_sub": "Asosiy xulosalar va istiqbollar",
         "file_read_ok": "📎 Fayl o'qildi! Endi slaydlar sonini tanlang:",
         "file_err": "❌ Faylni o'qib bo'lmadi. Iltimos, matnli .docx yoki .pdf yuboring."
     },
@@ -71,21 +64,15 @@ LANG_CONFIG = {
         "ask_topic": "Language selected: 🇬🇧 *English*\n\nSend me a topic, long text, or upload a **Word (.docx) / PDF** file:",
         "choose_count": "📊 *Step 1: Choose number of slides:*",
         "choose_purpose": "🎯 *Step 2: Choose presentation purpose & depth:*",
-        "ask_notes": "✍️ *Step 3: Any specific focus or instructions?*\n\nType your notes (e.g., _\"Include real statistics and case studies\"_) or press **\"⏭ Skip\"**:",
+        "ask_notes": "✍️ *Step 3: Any specific focus or instructions?*\n\nType your notes or press **\"⏭ Skip\"**:",
         "skip_btn": "⏭ Skip",
-        "making_outline": "🧠 Analyzing topic deeply and crafting unique design & outline...",
+        "making_outline": "🧠 Analyzing topic and generating outline...",
         "outline_title": "📋 *Presentation Outline:*\n\n{outline}\n\nApprove and generate?",
         "btn_approve": "✅ Approve & Generate",
         "btn_regen": "🔄 Regenerate Outline",
-        "wait": "⏳ Fetching HD visuals and crafting a one-of-a-kind presentation (25-45 sec)...",
-        "done": "✅ Your unique presentation on \"{topic}\" is ready!\n💡 *Tip:* Press *F5* in PowerPoint to view slide transitions.",
+        "wait": "🎨 Gemini is custom-designing every layout and fetching HD visuals (30-50 sec)...",
+        "done": "✅ Your one-of-a-kind presentation on \"{topic}\" is ready!\n💡 *Tip:* Press *F5* in PowerPoint to view slide transitions.",
         "pdf_caption": "📄 Mobile-friendly PDF version",
-        "subtitle": "Created with AI",
-        "key_facts": "Key Metrics & Facts",
-        "famous_for": "In-Depth Insights",
-        "fun_fact": "Key Insight:",
-        "conclusion_title": "CONCLUSION & KEY TAKEAWAYS",
-        "conclusion_sub": "Core insights and future outlook",
         "file_read_ok": "📎 File extracted! Choose number of slides:",
         "file_err": "❌ Could not read file. Please send a valid .docx or .pdf document."
     },
@@ -94,21 +81,15 @@ LANG_CONFIG = {
         "ask_topic": "Выбран язык: 🇷🇺 *Русский*\n\nНапишите тему, длинный текст или отправьте **Word (.docx) / PDF** файл:",
         "choose_count": "📊 *Шаг 1: Выберите количество слайдов:*",
         "choose_purpose": "🎯 *Шаг 2: Выберите цель и глубину презентации:*",
-        "ask_notes": "✍️ *Шаг 3: Есть ли особые пожелания или акценты?*\n\nНапишите уточнения (например: _«Больше цифр и реальных фактов»_) или нажмите **«⏭ Пропустить»**:",
+        "ask_notes": "✍️ *Шаг 3: Есть ли особые пожелания или акценты?*\n\nНапишите уточнения или нажмите **«⏭ Пропустить»**:",
         "skip_btn": "⏭ Пропустить",
-        "making_outline": "🧠 Глубоко анализирую тему и создаю уникальный дизайн и план...",
+        "making_outline": "🧠 Анализирую тему и составляю план...",
         "outline_title": "📋 *План презентации:*\n\n{outline}\n\nПодтвердить и создать?",
         "btn_approve": "✅ Подтвердить и создать",
         "btn_regen": "🔄 Переделать план",
-        "wait": "⏳ Подбираю HD-фотографии и собираю уникальный дизайн слайдов (25-45 сек)...",
+        "wait": "🎨 Gemini с нуля проектирует уникальный дизайн каждого слайда и грузит HD-фото (30-50 сек)...",
         "done": "✅ Ваша уникальная презентация на тему «{topic}» готова!\n💡 *Совет:* Нажмите *F5* в PowerPoint для просмотра анимаций.",
         "pdf_caption": "📄 Удобная PDF-версия для телефона",
-        "subtitle": "Создано с помощью ИИ",
-        "key_facts": "Ключевые показатели",
-        "famous_for": "Глубокий разбор",
-        "fun_fact": "Важный факт:",
-        "conclusion_title": "ЗАКЛЮЧЕНИЕ И ВЫВОДЫ",
-        "conclusion_sub": "Основные итоги и перспективы",
         "file_read_ok": "📎 Файл прочитан! Выберите количество слайдов:",
         "file_err": "❌ Не удалось прочитать файл. Отправьте текстовый .docx или .pdf."
     }
@@ -191,7 +172,6 @@ def clean_json_response(raw_text: str) -> dict | list:
 
 
 def call_gemini_with_retry(prompt: str) -> str:
-    """503 vaqtinchalik yuklama xatolarida kutib qayta urinadi va zaxira modelga o'tadi."""
     models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
     last_err = None
     for model_name in models_to_try:
@@ -219,14 +199,14 @@ def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpo
     \"\"\"{source_text[:6000]}\"\"\"
 
     Taqdimot maqsadi/uslubi: {purpose}
-    Foydalanuvchining qo'shimcha talablari: {notes or "Standart chuqur yoritish"}
+    Qo'shimcha talablar: {notes or "Standart chuqur yoritish"}
 
-    Shu asosda {prompt_lang} {slide_count} ta slayddan iborat chuqur va mantiqiy taqdimot rejasini tuz.
-    MUHIM: Javobni FAQAT yaroqli (valid) JSON formatida qaytar. Matn ichida qo'shtirnoq (") ishlatma, uning o'rniga yakka tirnoq (') ishlat.
+    Shu asosda {prompt_lang} {slide_count} ta slayddan iborat chuqur taqdimot rejasini tuz.
+    MUHIM: Javobni FAQAT yaroqli JSON formatida qaytar. Matn ichida ikkitalik qo'shtirnoq (") ishlatma, yakka tirnoq (') ishlat.
     {{
         "short_topic": "Taqdimotning 2-4 so'zli qisqa nomi",
         "main_title": "ASOSIY MUQOVA SARLAVHASI",
-        "subtitle": "Mazmunli va qiziqarli podzagolovok",
+        "subtitle": "Mazmunli podzagolovok",
         "section_titles": [
             "1-bo'lim sarlavhasi",
             "2-bo'lim sarlavhasi"
@@ -240,98 +220,72 @@ def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpo
             return clean_json_response(raw)
         except json.JSONDecodeError:
             time.sleep(1)
-    raw = call_gemini_with_retry(prompt)
-    return clean_json_response(raw)
+    return clean_json_response(call_gemini_with_retry(prompt))
 
 
-def generate_full_presentation_data(source_text: str, outline_data: dict, prompt_lang: str, purpose: str, notes: str) -> dict:
+def generate_autonomous_slides_json(source_text: str, outline_data: dict, prompt_lang: str, purpose: str, notes: str) -> dict:
     sections = outline_data.get("section_titles", [])
-    entropy_seed = random.randint(10000, 99999)
     safe_main = outline_data.get("main_title", "TAQDIMOT").replace('"', "'")
     safe_sub = outline_data.get("subtitle", "").replace('"', "'")
-    prompt = f"""
-    Sen dunyo darajasidagi taqdimot dizayneri va tahlilchisan (Gamma AI kabi).
-    Har bir taqdimot QOR PARCHASI kabi mutlaqo noyob bo'lishi shart — oldingi dizaynlarni aslo takrorlama!
-    Noyoblik kodi (Entropy Seed): {entropy_seed}
+    art_direction = random.choice([
+        "Swiss Editorial Magazine (asimmetrik ustunlar, ingichka aksent chiziqlar, katta tipografiya)",
+        "Bento Modular Grid (turli o'lchamdagi 3-5 ta blok-kartochkalar va yirik raqamlar)",
+        "Cinematic Split-Canvas (bir tomonda to'liq rasm, ikkinchi tomonda qatlamli matn bloklari)",
+        "Modern Infographic Showcase (katta statistik ko'rsatkichlar, markaziy vizual va tahlil panellari)",
+        "Minimalist Gallery Framing (keng havo/bo'shliq, ramkali HD suratlar va toza matn ustunlari)"
+    ])
 
-    Asosiy mavzu/matn:
-    \"\"\"{source_text[:8000]}\"\"\"
+    prompt = f"""
+    Sen dunyo darajasidagi Art-Direktor va Taqdimot Arxitektorisan.
+    Senga 16:9 o'lchamli bo'sh PowerPoint xolsti berilgan: Kengligi = 13.33 dyuym (x: 0.0 dan 13.33 gacha), Balandligi = 7.5 dyuym (y: 0.0 dan 7.5 gacha).
+    HAR BIR SLAYDNING HAR BIR ELEMENTINI (x, y, w, h) SEN O'ZING CHIZASAN!
+
+    Tanlangan badiiy yo'nalish: {art_direction}
+    Asosiy mavzu: \"\"\"{source_text[:7500]}\"\"\"
     Maqsad: {purpose}
     Qo'shimcha talablar: {notes or "Yo'q"}
-    Tasdiqlangan reja sarlavhalari: {json.dumps(sections, ensure_ascii=False)}
+    Muqova: "{safe_main}" — "{safe_sub}"
+    Bo'limlar ({len(sections)} ta): {json.dumps(sections, ensure_ascii=False)}
 
-    VAZIFA:
-    1) Ushbu mavzuning ruhiyati va maqsadiga mos MUTLAQO YANGI ranglar palitrasi (RGB massivlar [R, G, B]), shrift juftligi va geometrik uslubni o'ylab top (to'q fonli yoki och fonli, issiq yoki sovuq — mavzuga qarab noodatiy tanla).
-    2) Har bir slayd uchun sayoz emas, balki BOY, CHUQUR VA ANIQ MA'LUMOTLAR yoz ({prompt_lang}):
-       - "summary": 3-4 ta mazmunli gapdan iborat batafsil tushuntirish (kamida 220-320 belgi).
-       - "stats": 4 ta aniq raqamli yoki faktik ko'rsatkich.
-       - "highlights": 4 ta kengaytirilgan muhim tezis (har biri 1-2 gapdan iborat batafsil fikr).
-       - "fun_fact": Mavzuga oid chuqur ekspert xulosasi yoki kam ma'lum bo'lgan fakt.
-       - "image_query_1" va "image_query_2": Wikimedia/Wikipedia bazasidan haqiqiy, aniq rasm topish uchun ingliz tilida 2-3 so'zli aniq qidiruv so'rovi (masalan: "Persian cat portrait", "Samarkand Registan architecture", "Artificial intelligence neural network").
+    MATEMATIK VA GEOMETRIK QOIDALAR (HARFLAR USTMA-UST TUSHMASLIGI UCHUN QAT'IY BAJAR):
+    1. Slayd chegarasi: har bir element uchun x >= 0.4, y >= 0.35, x + w <= 12.93, y + h <= 7.15 (faqat fon rasmi to'liq 0,0,13.33,7.5 bo'lishi mumkin).
+    2. USTMA-UST TUSHMASLIK QOIDASI: Ikkita "text" elementi yoki "text" bilan "image" elementi hech qachon bir xil koordinataga tushmasin! Ikkita vertikal matn bloki orasida kamida 0.35 dyuym bo'sh joy qoldir: yani `keyingi_y >= oldingi_y + oldingi_h + 0.35`.
+    3. MATN SIG'IMI VA SHRIFT:
+       - Katta sarlavha uchun: `font_size`: 22-26, `h`: kamida 0.75 (agar 2 qator bo'lsa `h`: 1.0).
+       - Batafsil tahlil matni (200-280 belgi) uchun: `font_size`: 12 yoki 13, `w`: kamida 5.5, `h`: kamida 1.8.
+       - Ro'yxatlar (3-4 ta punkt) uchun: `font_size`: 11 yoki 12, `w`: kamida 5.0, `h`: kamida 1.8.
+       - Kichik kartochka ichidagi matn uchun: matnni 80-110 belgidan oshirma va `font_size`: 11-12 qo'y.
+    4. Har bir slayd ({len(sections) + 2} ta slayd) O'ZIGA XOS KOMPOZITSIYADA bo'lsin, oldingi slaydni takrorlama!
+    5. Element turlari ("elements"):
+       - "shape": Fon bezagi yoki karta ("shape_type": "rect" | "round_rect", "x", "y", "w", "h", "fill_rgb", "border_rgb", "radius"). Eslatma: agar matn karta ichida bo'lsa, matn koordinatasi karta ichida 0.2 dyuym ichkarida bo'lsin!
+       - "image": HD rasm ("query": inglizcha 2-3 so'z, "x", "y", "w", "h").
+       - "text": Matn ("content": {prompt_lang}, "x", "y", "w", "h", "font_size", "bold", "color_rgb", "align", "font_name").
 
-    MUHIM QOIDA: Javobni FAQAT toza, yaroqli (valid) JSON formatida qaytar. JSON qiymatlari (matnlar) ichida ASLO ikkitalik qo'shtirnoq (") ishlatma, uning o'rniga yakka tirnoq (') yoki « » belgisini ishlat!
+    MUHIM: Javobni FAQAT yaroqli JSON formatida qaytar. Matn ("content") ichida ASLO ikkitalik qo'shtirnoq (") ishlatma, yakka tirnoq (') yoki « » ishlat!
     {{
-        "design_dna": {{
-            "bg": [15, 23, 42],
-            "card": [30, 41, 59],
-            "card_alt": [38, 52, 74],
-            "border": [56, 189, 248],
-            "accent": [56, 189, 248],
-            "accent_2": [244, 114, 182],
-            "title": [255, 255, 255],
-            "text": [226, 232, 240],
-            "muted": [148, 163, 184],
-            "fact_bg": [23, 37, 64],
-            "title_font": "Georgia",
-            "body_font": "Calibri",
-            "corner_style": "rounded",
-            "cover_variant": 2
-        }},
-        "main_title": "{safe_main}",
-        "subtitle": "{safe_sub}",
-        "cover_image": "english 2-3 words keyword for main cover photo",
         "slides": [
             {{
-                "badge": "01",
-                "title": "Bo'lim sarlavhasi",
-                "tagline": "Qisqa shior • Asosiy yo'nalish • Kalit so'z",
-                "summary": "3-4 gapdan iborat batafsil, chuqur tahliliy matn.",
-                "stats": [
-                    {{"label": "Ko'rsatkich 1", "value": "Aniq qiymat 1"}},
-                    {{"label": "Ko'rsatkich 2", "value": "Aniq qiymat 2"}},
-                    {{"label": "Ko'rsatkich 3", "value": "Aniq qiymat 3"}},
-                    {{"label": "Ko'rsatkich 4", "value": "Aniq qiymat 4"}}
-                ],
-                "highlights": [
-                    "1-batafsil tahliliy fikr va uning sababi",
-                    "2-batafsil tahliliy fikr va amaliy misoli",
-                    "3-batafsil tahliliy fikr va natijasi",
-                    "4-batafsil tahliliy fikr va xulosasi"
-                ],
-                "fun_fact": "Ushbu bo'limga oid chuqur fakt yoki ekspert izohi.",
-                "image_query_1": "specific english noun phrase",
-                "image_query_2": "different specific english noun phrase"
+                "bg_rgb": [15, 23, 42],
+                "transition": "fade",
+                "elements": [
+                    {{"type": "image", "query": "english search query", "x": 7.5, "y": 0.4, "w": 5.4, "h": 6.7}},
+                    {{"type": "shape", "shape_type": "rect", "x": 0.6, "y": 1.6, "w": 0.14, "h": 4.2, "fill_rgb": [56, 189, 248], "border_rgb": null, "radius": 0}},
+                    {{"type": "text", "content": "SARLAVHA", "x": 1.0, "y": 1.6, "w": 6.0, "h": 1.8, "font_size": 32, "bold": true, "color_rgb": [255, 255, 255], "align": "left", "font_name": "Georgia"}},
+                    {{"type": "text", "content": "Podzagolovok matni", "x": 1.0, "y": 3.8, "w": 6.0, "h": 1.4, "font_size": 15, "bold": false, "color_rgb": [148, 163, 184], "align": "left", "font_name": "Calibri"}}
+                ]
             }}
-        ],
-        "conclusion_cards": [
-            {{"heading": "1-strategik xulosa", "text": "3 gapdan iborat batafsil yakuniy fikr"}},
-            {{"heading": "2-strategik xulosa", "text": "3 gapdan iborat batafsil yakuniy fikr"}},
-            {{"heading": "3-strategik xulosa", "text": "3 gapdan iborat batafsil yakuniy fikr"}}
-        ],
-        "final_quote": "Yakuniy chuqur va esda qolarli xulosa."
+        ]
     }}
-    Eslatma: "corner_style" quyidagilardan biri bo'lsin: "sharp" (0.0), "subtle" (0.02), "rounded" (0.06), "pill" (0.12).
-    "cover_variant" 1, 2, 3 yoki 4 bo'lsin.
-    "title_font" va "body_font" quyidagilardan har xil tanlansin: "Calibri", "Georgia", "Arial", "Trebuchet MS", "Verdana", "Segoe UI", "Times New Roman".
     """
     for _ in range(2):
         try:
             raw = call_gemini_with_retry(prompt)
-            return clean_json_response(raw)
-        except json.JSONDecodeError:
+            data = clean_json_response(raw)
+            if isinstance(data, dict) and len(data.get("slides", [])) >= 2:
+                return data
+        except Exception:
             time.sleep(1.5)
-    raw = call_gemini_with_retry(prompt)
-    return clean_json_response(raw)
+    return clean_json_response(call_gemini_with_retry(prompt))
 
 
 def parse_rgb(val, fallback: tuple[int, int, int]) -> RGBColor:
@@ -346,31 +300,41 @@ def parse_rgb(val, fallback: tuple[int, int, int]) -> RGBColor:
     return RGBColor(*fallback)
 
 
-def build_snowflake_theme(dna: dict) -> dict:
-    """Har bir taqdimot uchun noyob RGB palitra, shrift va geometriya yaratadi."""
-    corner_map = {
-        "sharp": 0.0,
-        "subtle": 0.02,
-        "rounded": 0.06,
-        "pill": 0.12
-    }
-    c_style = dna.get("corner_style", random.choice(list(corner_map.keys())))
-    return {
-        "bg": parse_rgb(dna.get("bg"), (248, 250, 252)),
-        "card": parse_rgb(dna.get("card"), (255, 255, 255)),
-        "card_alt": parse_rgb(dna.get("card_alt"), (239, 246, 255)),
-        "border": parse_rgb(dna.get("border"), (191, 219, 254)),
-        "accent": parse_rgb(dna.get("accent"), (37, 99, 235)),
-        "accent_2": parse_rgb(dna.get("accent_2"), (16, 185, 129)),
-        "title": parse_rgb(dna.get("title"), (15, 23, 42)),
-        "text": parse_rgb(dna.get("text"), (51, 65, 85)),
-        "muted": parse_rgb(dna.get("muted"), (100, 116, 139)),
-        "fact_bg": parse_rgb(dna.get("fact_bg"), (239, 246, 255)),
-        "title_font": dna.get("title_font", random.choice(["Georgia", "Trebuchet MS", "Segoe UI", "Arial"])),
-        "body_font": dna.get("body_font", random.choice(["Calibri", "Arial", "Verdana", "Segoe UI"])),
-        "radius": corner_map.get(c_style, 0.04),
-        "cover_variant": int(dna.get("cover_variant", random.randint(1, 4))),
-    }
+def clamp_box(x, y, w, h) -> tuple[float, float, float, float]:
+    x = max(0.0, min(12.8, float(x)))
+    y = max(0.0, min(7.0, float(y)))
+    w = max(0.05, min(13.333 - x, float(w)))
+    h = max(0.05, min(7.5 - y, float(h)))
+    return x, y, w, h
+
+
+def boxes_overlap(b1: tuple[float, float, float, float], b2: tuple[float, float, float, float], pad: float = 0.08) -> bool:
+    x1, y1, w1, h1 = b1
+    x2, y2, w2, h2 = b2
+    return not (
+        x1 + w1 + pad <= x2 or
+        x2 + w2 + pad <= x1 or
+        y1 + h1 + pad <= y2 or
+        y2 + h2 + pad <= y1
+    )
+
+
+def estimate_text_height_and_font(content: str, w: float, h: float, requested_size: int) -> tuple[int, float]:
+    """Matn qutiga sig'ishi uchun shrift o'lchamini avtomatik moslaydi va real balandlikni hisoblaydi."""
+    size = max(9, min(42, requested_size))
+    lines = content.split("\n")
+    while size > 9:
+        chars_per_line = max(12, int((w * 72) / (size * 0.56)))
+        total_visual_lines = 0
+        for line in lines:
+            total_visual_lines += max(1, (len(line) + chars_per_line - 1) // chars_per_line)
+        needed_h = total_visual_lines * (size * 1.38 / 72.0)
+        if needed_h <= h * 0.96:
+            return size, needed_h
+        size -= 1
+    chars_per_line = max(12, int((w * 72) / (9 * 0.56)))
+    total_visual_lines = sum(max(1, (len(l) + chars_per_line - 1) // chars_per_line) for l in lines)
+    return 9, total_visual_lines * (9 * 1.38 / 72.0)
 
 
 def add_slide_transition(slide, style: str = "fade"):
@@ -389,8 +353,7 @@ def add_slide_transition(slide, style: str = "fade"):
 
 
 def search_wikimedia_image(query: str) -> str | None:
-    """Wikimedia Commons API orqali mavzuga aniq mos HD rasm URL manzilini topadi."""
-    headers = {"User-Agent": "SlaydAIAgent/2.0 (Educational Presentation Bot)"}
+    headers = {"User-Agent": "SlaydAIAgent/3.1 (Educational Presentation Bot)"}
     try:
         api_url = "https://" + "commons.wikimedia.org/w/api.php"
         params = {
@@ -413,7 +376,7 @@ def search_wikimedia_image(query: str) -> str | None:
                 w = ii.get("width", 0)
                 h = ii.get("height", 0)
                 thumb_url = ii.get("thumburl") or ii.get("url")
-                if thumb_url and w >= 600 and h >= 400 and not thumb_url.lower().endswith((".svg", ".tif", ".tiff")):
+                if thumb_url and w >= 500 and h >= 350 and not thumb_url.lower().endswith((".svg", ".tif", ".tiff")):
                     candidates.append(thumb_url)
             if candidates:
                 return random.choice(candidates[:3])
@@ -423,7 +386,7 @@ def search_wikimedia_image(query: str) -> str | None:
 
 
 def fetch_cropped_image(query: str, width_px: int, height_px: int, seed: int) -> io.BytesIO | None:
-    headers = {"User-Agent": "SlaydAIAgent/2.0 (Educational Presentation Bot)"}
+    headers = {"User-Agent": "SlaydAIAgent/3.1 (Educational Presentation Bot)"}
     urls = []
 
     wiki_url = search_wikimedia_image(query)
@@ -465,340 +428,115 @@ def fetch_cropped_image(query: str, width_px: int, height_px: int, seed: int) ->
     return None
 
 
-def set_slide_bg(slide, color):
-    bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(13.333), Inches(7.5))
-    bg.fill.solid()
-    bg.fill.fore_color.rgb = color
-    bg.line.fill.background()
-
-
-def add_styled_card(slide, left, top, width, height, fill_color, border_color=None, border_pt=1, radius=0.04):
-    shape_type = MSO_SHAPE.RECTANGLE if radius == 0.0 else MSO_SHAPE.ROUNDED_RECTANGLE
-    shape = slide.shapes.add_shape(shape_type, left, top, width, height)
-    if radius > 0.0:
-        shape.adjustments[0] = radius
-    shape.fill.solid()
-    shape.fill.fore_color.rgb = fill_color
-    if border_color:
-        shape.line.color.rgb = border_color
-        shape.line.width = Pt(border_pt)
-    else:
-        shape.line.fill.background()
-    return shape
-
-
-def add_text(slide, left, top, width, height, text, size=14, bold=False, color=RGBColor(30, 41, 59), align=PP_ALIGN.LEFT, font_name="Calibri"):
-    tb = slide.shapes.add_textbox(left, top, width, height)
-    tf = tb.text_frame
-    tf.word_wrap = True
-    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
-    p = tf.paragraphs[0]
-    p.alignment = align
-    p.text = str(text)
-    p.font.name = font_name
-    p.font.size = Pt(size)
-    p.font.bold = bold
-    p.font.color.rgb = color
-    return tf
-
-
-def add_fun_fact_box(slide, left, top, width, height, label: str, fact_text: str, th: dict):
-    add_styled_card(slide, left, top, width, height, th["fact_bg"], th["border"], 1, th["radius"])
-    tb = slide.shapes.add_textbox(left + Inches(0.25), top + Inches(0.12), width - Inches(0.5), height - Inches(0.24))
-    tf = tb.text_frame
-    tf.word_wrap = True
-    p = tf.paragraphs[0]
-    r1 = p.add_run()
-    r1.text = f"💡 {label} " if label else "✨ "
-    r1.font.name = th["body_font"]
-    r1.font.size = Pt(13)
-    r1.font.bold = True
-    r1.font.color.rgb = th["accent"]
-
-    r2 = p.add_run()
-    r2.text = fact_text
-    r2.font.name = th["body_font"]
-    r2.font.size = Pt(13)
-    r2.font.color.rgb = th["text"]
-
-
-def create_presentation(data: dict, filename: str, cfg: dict):
+def render_autonomous_presentation(data: dict, filename: str):
     prs = Presentation()
     prs.slide_width = Inches(13.333)
     prs.slide_height = Inches(7.5)
     blank = prs.slide_layouts[6]
 
-    th = build_snowflake_theme(data.get("design_dna", {}))
+    align_map = {
+        "left": PP_ALIGN.LEFT,
+        "center": PP_ALIGN.CENTER,
+        "right": PP_ALIGN.RIGHT,
+        "justify": PP_ALIGN.JUSTIFY
+    }
+    shape_map = {
+        "rect": MSO_SHAPE.RECTANGLE,
+        "round_rect": MSO_SHAPE.ROUNDED_RECTANGLE,
+        "oval": MSO_SHAPE.OVAL
+    }
+
     rand_seed = random.randint(100, 9999)
-    t_font = th["title_font"]
-    b_font = th["body_font"]
-    rad = th["radius"]
+    slides_spec = data.get("slides", [])
 
-    # 1. MUQOVA SLAYDI (4 xil noyob variant)
-    s0 = prs.slides.add_slide(blank)
-    add_slide_transition(s0, "fade")
-    cover_variant = th["cover_variant"]
-
-    if cover_variant == 1:
-        set_slide_bg(s0, th["bg"])
-        cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 800, 1000, seed=rand_seed)
-        if cover_img:
-            s0.shapes.add_picture(cover_img, Inches(7.933), 0, width=Inches(5.4), height=Inches(7.5))
-
-        stripe = s0.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0.75), Inches(1.8), Inches(0.14), Inches(3.8))
-        stripe.fill.solid()
-        stripe.fill.fore_color.rgb = th["accent"]
-        stripe.line.fill.background()
-
-        add_text(s0, Inches(1.15), Inches(1.85), Inches(6.3), Inches(2.3), data.get("main_title", "").upper(), size=36, bold=True, color=th["title"], align=PP_ALIGN.LEFT, font_name=t_font)
-        add_text(s0, Inches(1.15), Inches(4.35), Inches(6.3), Inches(1.2), data.get("subtitle", cfg["subtitle"]), size=16, color=th["accent_2"], align=PP_ALIGN.LEFT, font_name=b_font)
-
-    elif cover_variant == 2:
-        cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 1600, 900, seed=rand_seed)
-        if cover_img:
-            s0.shapes.add_picture(cover_img, 0, 0, width=prs.slide_width, height=prs.slide_height)
-        else:
-            set_slide_bg(s0, th["bg"])
-
-        add_styled_card(s0, Inches(1.4), Inches(1.7), Inches(10.533), Inches(4.1), th["bg"], th["accent"], 2, rad)
-        add_text(s0, Inches(1.8), Inches(2.15), Inches(9.733), Inches(2.0), data.get("main_title", "").upper(), size=38, bold=True, color=th["title"], align=PP_ALIGN.CENTER, font_name=t_font)
-        add_text(s0, Inches(2.0), Inches(4.3), Inches(9.333), Inches(1.0), data.get("subtitle", cfg["subtitle"]), size=17, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
-
-    elif cover_variant == 3:
-        set_slide_bg(s0, th["bg"])
-        cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 750, 950, seed=rand_seed)
-        if cover_img:
-            s0.shapes.add_picture(cover_img, Inches(0.6), Inches(0.6), width=Inches(5.3), height=Inches(6.3))
-
-        add_styled_card(s0, Inches(6.2), Inches(0.6), Inches(6.533), Inches(6.3), th["card"], th["border"], 1.5, rad)
-        bar = s0.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(6.7), Inches(1.4), Inches(1.8), Inches(0.1))
-        bar.fill.solid()
-        bar.fill.fore_color.rgb = th["accent_2"]
-        bar.line.fill.background()
-
-        add_text(s0, Inches(6.7), Inches(1.75), Inches(5.5), Inches(2.5), data.get("main_title", "").upper(), size=34, bold=True, color=th["title"], align=PP_ALIGN.LEFT, font_name=t_font)
-        add_text(s0, Inches(6.7), Inches(4.45), Inches(5.5), Inches(1.3), data.get("subtitle", cfg["subtitle"]), size=16, color=th["accent"], align=PP_ALIGN.LEFT, font_name=b_font)
-
-    else:
-        set_slide_bg(s0, th["bg"])
-        cover_img = fetch_cropped_image(data.get("cover_image", "modern concept"), 1600, 600, seed=rand_seed)
-        if cover_img:
-            s0.shapes.add_picture(cover_img, 0, 0, width=prs.slide_width, height=Inches(3.7))
-
-        add_text(s0, Inches(1.0), Inches(4.05), Inches(11.333), Inches(1.7), data.get("main_title", "").upper(), size=38, bold=True, color=th["title"], align=PP_ALIGN.CENTER, font_name=t_font)
-        add_text(s0, Inches(1.5), Inches(5.85), Inches(10.333), Inches(0.9), data.get("subtitle", cfg["subtitle"]), size=17, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
-
-    # 2. ICHKI SLAYDLAR (Har biri noyob kompozitsiya + chuqur matn)
-    slides = data.get("slides", [])
-    layout_pool = [0, 1, 2, 3, 4, 5]
-    random.shuffle(layout_pool)
-    transition_styles = ["push", "wipe", "uncover", "cover", "split", "fade"]
-
-    for idx, item in enumerate(slides):
+    for s_idx, s_spec in enumerate(slides_spec):
         slide = prs.slides.add_slide(blank)
-        add_slide_transition(slide, transition_styles[(idx + rand_seed) % len(transition_styles)])
-        layout_type = layout_pool[idx % len(layout_pool)]
+        add_slide_transition(slide, s_spec.get("transition", "fade"))
 
-        badge = f"{idx + 1:02d}"
-        title = item.get("title", "")
-        tagline = item.get("tagline", "")
-        summary = item.get("summary", "")
-        stats = item.get("stats", [])[:4]
-        highlights = item.get("highlights", [])[:4]
-        fun_fact = item.get("fun_fact", "")
-        q1 = item.get("image_query_1", "architecture")
-        q2 = item.get("image_query_2", "science")
+        bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(13.333), Inches(7.5))
+        bg.fill.solid()
+        bg.fill.fore_color.rgb = parse_rgb(s_spec.get("bg_rgb"), (248, 250, 252))
+        bg.line.fill.background()
 
-        if layout_type == 0:
-            set_slide_bg(slide, th["bg"])
-            img = fetch_cropped_image(q1, 700, 1000, seed=rand_seed + idx + 1)
-            if img:
-                slide.shapes.add_picture(img, 0, 0, width=Inches(4.5), height=Inches(7.5))
+        elements = s_spec.get("elements", [])
+        placed_text_boxes: list[tuple[float, float, float, float]] = []
 
-            add_styled_card(slide, Inches(4.9), Inches(0.4), Inches(0.95), Inches(0.32), th["card_alt"], th["border"], 1, rad)
-            add_text(slide, Inches(4.9), Inches(0.45), Inches(0.95), Inches(0.25), badge, size=11, bold=True, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
+        for e_idx, el in enumerate(elements):
+            el_type = el.get("type", "")
+            x, y, w, h = clamp_box(
+                el.get("x", 0.5),
+                el.get("y", 0.5),
+                el.get("w", 4.0),
+                el.get("h", 1.5)
+            )
 
-            add_text(slide, Inches(4.9), Inches(0.8), Inches(7.8), Inches(0.65), title.upper(), size=25, bold=True, color=th["title"], font_name=t_font)
-            add_text(slide, Inches(4.9), Inches(1.45), Inches(7.8), Inches(0.32), tagline, size=13, bold=True, color=th["accent_2"], font_name=b_font)
-            add_text(slide, Inches(4.9), Inches(1.85), Inches(7.8), Inches(1.25), summary, size=13, color=th["text"], font_name=b_font)
+            if el_type == "shape":
+                st = shape_map.get(el.get("shape_type", "round_rect"), MSO_SHAPE.ROUNDED_RECTANGLE)
+                shp = slide.shapes.add_shape(st, Inches(x), Inches(y), Inches(w), Inches(h))
+                if st == MSO_SHAPE.ROUNDED_RECTANGLE:
+                    shp.adjustments[0] = max(0.0, min(0.2, float(el.get("radius", 0.04))))
+                shp.fill.solid()
+                shp.fill.fore_color.rgb = parse_rgb(el.get("fill_rgb"), (255, 255, 255))
+                border_rgb = el.get("border_rgb")
+                if border_rgb:
+                    shp.line.color.rgb = parse_rgb(border_rgb, (200, 200, 200))
+                    shp.line.width = Pt(1.2)
+                else:
+                    shp.line.fill.background()
 
-            add_text(slide, Inches(4.9), Inches(3.2), Inches(3.5), Inches(0.35), cfg["key_facts"], size=15, bold=True, color=th["accent"], font_name=t_font)
-            tf_left = add_text(slide, Inches(4.9), Inches(3.6), Inches(3.5), Inches(2.1), "", size=12, color=th["text"], font_name=b_font)
-            for s_idx, st in enumerate(stats):
-                p = tf_left.paragraphs[0] if s_idx == 0 else tf_left.add_paragraph()
-                p.text = f"▪ {st.get('label')}: {st.get('value')}"
-                p.font.name = b_font
-                p.font.size = Pt(12)
-                p.font.color.rgb = th["text"]
-                p.space_after = Pt(7)
+            elif el_type == "image":
+                query = el.get("query", "modern concept")
+                px_w = max(300, int(w * 120))
+                px_h = max(250, int(h * 120))
+                img_stream = fetch_cropped_image(query, px_w, px_h, seed=rand_seed + s_idx * 10 + e_idx)
+                if img_stream:
+                    slide.shapes.add_picture(img_stream, Inches(x), Inches(y), width=Inches(w), height=Inches(h))
 
-            add_text(slide, Inches(8.6), Inches(3.2), Inches(4.1), Inches(0.35), cfg["famous_for"], size=15, bold=True, color=th["accent"], font_name=t_font)
-            add_styled_card(slide, Inches(8.6), Inches(3.6), Inches(4.1), Inches(2.05), th["card_alt"], th["border"], 1, rad)
-            tf_right = add_text(slide, Inches(8.8), Inches(3.72), Inches(3.7), Inches(1.85), "", size=12, color=th["text"], font_name=b_font)
-            for h_idx, hl in enumerate(highlights):
-                p = tf_right.paragraphs[0] if h_idx == 0 else tf_right.add_paragraph()
-                p.text = f"✓ {hl}"
-                p.font.name = b_font
-                p.font.size = Pt(12)
-                p.font.color.rgb = th["text"]
-                p.space_after = Pt(6)
+            elif el_type == "text":
+                content = str(el.get("content", "")).strip()
+                if not content:
+                    continue
 
-            add_fun_fact_box(slide, Inches(4.9), Inches(5.85), Inches(7.8), Inches(1.15), cfg["fun_fact"], fun_fact, th)
+                # Ustma-ust tushishni tekshirish va kerak bo'lsa pastga surish
+                for prev_box in placed_text_boxes:
+                    if boxes_overlap((x, y, w, h), prev_box, pad=0.1):
+                        new_y = prev_box[1] + prev_box[3] + 0.18
+                        if new_y + 0.4 <= 7.35:
+                            y = new_y
+                            h = max(0.4, min(h, 7.35 - y))
 
-        elif layout_type == 1:
-            set_slide_bg(slide, th["bg"])
-            add_styled_card(slide, Inches(0.6), Inches(0.4), Inches(0.95), Inches(0.32), th["card_alt"], th["border"], 1, rad)
-            add_text(slide, Inches(0.6), Inches(0.45), Inches(0.95), Inches(0.25), badge, size=11, bold=True, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
+                req_size = int(el.get("font_size", 14))
+                fitted_size, real_h = estimate_text_height_and_font(content, w, h, req_size)
+                effective_h = max(h, min(real_h + 0.1, 7.4 - y))
+                placed_text_boxes.append((x, y, w, effective_h))
 
-            add_text(slide, Inches(0.6), Inches(0.8), Inches(5.8), Inches(0.85), title, size=25, bold=True, color=th["title"], font_name=t_font)
-            add_text(slide, Inches(0.6), Inches(1.7), Inches(5.8), Inches(0.32), tagline, size=13, bold=True, color=th["accent_2"], font_name=b_font)
-            add_text(slide, Inches(0.6), Inches(2.1), Inches(5.8), Inches(1.65), summary, size=13, color=th["text"], font_name=b_font)
+                tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(effective_h))
+                tf = tb.text_frame
+                tf.word_wrap = True
+                tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+                tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
 
-            add_fun_fact_box(slide, Inches(0.6), Inches(3.85), Inches(5.8), Inches(1.35), cfg["fun_fact"], fun_fact, th)
+                f_bold = bool(el.get("bold", False))
+                f_color = parse_rgb(el.get("color_rgb"), (30, 41, 59))
+                f_align = align_map.get(str(el.get("align", "left")).lower(), PP_ALIGN.LEFT)
+                f_name = str(el.get("font_name", "Calibri"))
 
-            img = fetch_cropped_image(q1, 900, 680, seed=rand_seed + idx + 11)
-            if img:
-                slide.shapes.add_picture(img, Inches(6.7), Inches(0.45), width=Inches(6.0), height=Inches(4.75))
+                lines = content.split("\n")
+                for l_idx, line in enumerate(lines):
+                    p = tf.paragraphs[0] if l_idx == 0 else tf.add_paragraph()
+                    p.alignment = f_align
+                    p.text = line
+                    p.font.name = f_name
+                    p.font.size = Pt(fitted_size)
+                    p.font.bold = f_bold
+                    p.font.color.rgb = f_color
+                    if len(lines) > 1:
+                        p.space_after = Pt(4)
 
-            card_w = Inches(2.85)
-            gap = Inches(0.24)
-            for c_idx, st in enumerate(stats):
-                c_left = Inches(0.6) + c_idx * (card_w + gap)
-                add_styled_card(slide, c_left, Inches(5.45), card_w, Inches(1.55), th["card"], th["border"], 1, rad)
-                add_text(slide, c_left + Inches(0.18), Inches(5.6), card_w - Inches(0.36), Inches(0.4), st.get("label", ""), size=12, bold=True, color=th["accent"], font_name=b_font)
-                add_text(slide, c_left + Inches(0.18), Inches(6.08), card_w - Inches(0.36), Inches(0.75), st.get("value", ""), size=13, bold=True, color=th["text"], font_name=b_font)
-
-        elif layout_type == 2:
-            set_slide_bg(slide, th["bg"])
-            img = fetch_cropped_image(q1, 520, 950, seed=rand_seed + idx + 21)
-            if img:
-                slide.shapes.add_picture(img, 0, 0, width=Inches(3.4), height=Inches(7.5))
-
-            for c_idx, st in enumerate(stats):
-                c_top = Inches(0.55) + c_idx * Inches(1.64)
-                add_styled_card(slide, Inches(3.7), c_top, Inches(2.7), Inches(1.48), th["card"], th["border"], 1, rad)
-                add_text(slide, Inches(3.88), c_top + Inches(0.15), Inches(2.34), Inches(0.4), st.get("label", ""), size=12, bold=True, color=th["accent"], font_name=b_font)
-                add_text(slide, Inches(3.88), c_top + Inches(0.6), Inches(2.34), Inches(0.7), st.get("value", ""), size=13, bold=True, color=th["title"], font_name=b_font)
-
-            add_styled_card(slide, Inches(6.7), Inches(0.55), Inches(0.95), Inches(0.32), th["card_alt"], th["border"], 1, rad)
-            add_text(slide, Inches(6.7), Inches(0.6), Inches(0.95), Inches(0.25), badge, size=11, bold=True, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
-
-            add_text(slide, Inches(6.7), Inches(0.95), Inches(6.0), Inches(0.65), title.upper(), size=24, bold=True, color=th["title"], font_name=t_font)
-            add_text(slide, Inches(6.7), Inches(1.62), Inches(6.0), Inches(0.3), tagline, size=13, bold=True, color=th["accent_2"], font_name=b_font)
-            add_text(slide, Inches(6.7), Inches(2.0), Inches(6.0), Inches(1.25), summary, size=13, color=th["text"], font_name=b_font)
-
-            add_styled_card(slide, Inches(6.7), Inches(3.4), Inches(6.0), Inches(2.15), th["card_alt"], th["border"], 1, rad)
-            tf_hl = add_text(slide, Inches(6.95), Inches(3.52), Inches(5.5), Inches(1.9), "", size=12, color=th["text"], font_name=b_font)
-            for h_idx, hl in enumerate(highlights):
-                p = tf_hl.paragraphs[0] if h_idx == 0 else tf_hl.add_paragraph()
-                p.text = f"✓  {hl}"
-                p.font.name = b_font
-                p.font.size = Pt(12)
-                p.font.color.rgb = th["text"]
-                p.space_after = Pt(6)
-
-            add_fun_fact_box(slide, Inches(6.7), Inches(5.75), Inches(6.0), Inches(1.2), cfg["fun_fact"], fun_fact, th)
-
-        elif layout_type == 3:
-            set_slide_bg(slide, th["bg"])
-            img1 = fetch_cropped_image(q1, 850, 460, seed=rand_seed + idx + 31)
-            img2 = fetch_cropped_image(q2, 850, 460, seed=rand_seed + idx + 41)
-            if img1:
-                slide.shapes.add_picture(img1, Inches(0.65), Inches(0.45), width=Inches(5.85), height=Inches(2.75))
-            if img2:
-                slide.shapes.add_picture(img2, Inches(6.8), Inches(0.45), width=Inches(5.85), height=Inches(2.75))
-
-            add_text(slide, Inches(0.65), Inches(3.38), Inches(6.0), Inches(0.5), title.upper(), size=23, bold=True, color=th["title"], font_name=t_font)
-            add_text(slide, Inches(0.65), Inches(3.88), Inches(6.0), Inches(0.3), tagline, size=12, bold=True, color=th["accent_2"], font_name=b_font)
-            add_text(slide, Inches(0.65), Inches(4.25), Inches(6.0), Inches(1.45), summary, size=13, color=th["text"], font_name=b_font)
-
-            add_text(slide, Inches(6.85), Inches(3.38), Inches(5.8), Inches(0.4), cfg["famous_for"], size=16, bold=True, color=th["accent"], font_name=t_font)
-            tf_st = add_text(slide, Inches(6.85), Inches(3.85), Inches(5.8), Inches(1.85), "", size=12, color=th["text"], font_name=b_font)
-            for h_idx, hl in enumerate(highlights):
-                p = tf_st.paragraphs[0] if h_idx == 0 else tf_st.add_paragraph()
-                p.text = f"✓ {hl}"
-                p.font.name = b_font
-                p.font.size = Pt(12)
-                p.font.color.rgb = th["text"]
-                p.space_after = Pt(6)
-
-            add_fun_fact_box(slide, Inches(0.65), Inches(5.9), Inches(12.0), Inches(1.1), cfg["fun_fact"], fun_fact, th)
-
-        elif layout_type == 4:
-            bg_img = fetch_cropped_image(q1, 1600, 900, seed=rand_seed + idx + 51)
-            if bg_img:
-                slide.shapes.add_picture(bg_img, 0, 0, width=prs.slide_width, height=prs.slide_height)
-            else:
-                set_slide_bg(slide, th["bg"])
-
-            card_left = Inches(0.6) if idx % 2 == 0 else Inches(6.4)
-            inner_left = card_left + Inches(0.35)
-
-            add_styled_card(slide, card_left, Inches(0.4), Inches(6.3), Inches(6.7), th["bg"], th["accent"], 1.5, rad)
-            add_styled_card(slide, inner_left, Inches(0.68), Inches(0.95), Inches(0.32), th["card_alt"], th["border"], 1, rad)
-            add_text(slide, inner_left, Inches(0.73), Inches(0.95), Inches(0.25), badge, size=11, bold=True, color=th["accent"], align=PP_ALIGN.CENTER, font_name=b_font)
-
-            add_text(slide, inner_left, Inches(1.08), Inches(5.6), Inches(0.6), title.upper(), size=24, bold=True, color=th["title"], font_name=t_font)
-            add_text(slide, inner_left, Inches(1.68), Inches(5.6), Inches(0.32), tagline, size=12, bold=True, color=th["accent_2"], font_name=b_font)
-            add_text(slide, inner_left, Inches(2.08), Inches(5.6), Inches(1.3), summary, size=13, color=th["text"], font_name=b_font)
-
-            stat_line = "  |  ".join([f"{s.get('label')}: {s.get('value')}" for s in stats[:2]])
-            add_text(slide, inner_left, Inches(3.45), Inches(5.6), Inches(0.35), stat_line, size=12, bold=True, color=th["accent"], font_name=b_font)
-
-            tf_dk = add_text(slide, inner_left, Inches(3.9), Inches(5.6), Inches(1.7), "", size=12, color=th["text"], font_name=b_font)
-            for h_idx, hl in enumerate(highlights[:3]):
-                p = tf_dk.paragraphs[0] if h_idx == 0 else tf_dk.add_paragraph()
-                p.text = f"✓  {hl}"
-                p.font.name = b_font
-                p.font.size = Pt(12)
-                p.font.color.rgb = th["text"]
-                p.space_after = Pt(6)
-
-            add_fun_fact_box(slide, inner_left, Inches(5.7), Inches(5.6), Inches(1.15), cfg["fun_fact"], fun_fact, th)
-
-        else:
-            set_slide_bg(slide, th["bg"])
-            add_text(slide, Inches(0.65), Inches(0.45), Inches(8.0), Inches(0.6), f"{badge} • {title.upper()}", size=24, bold=True, color=th["title"], font_name=t_font)
-            add_text(slide, Inches(0.65), Inches(1.08), Inches(8.0), Inches(0.32), tagline, size=13, bold=True, color=th["accent_2"], font_name=b_font)
-            add_text(slide, Inches(0.65), Inches(1.5), Inches(7.8), Inches(1.3), summary, size=13, color=th["text"], font_name=b_font)
-
-            img = fetch_cropped_image(q1, 650, 900, seed=rand_seed + idx + 61)
-            if img:
-                slide.shapes.add_picture(img, Inches(8.75), Inches(0.45), width=Inches(3.95), height=Inches(5.15))
-
-            for h_idx, hl in enumerate(highlights):
-                col = h_idx % 2
-                row = h_idx // 2
-                c_l = Inches(0.65) + col * Inches(3.95)
-                c_t = Inches(2.95) + row * Inches(1.38)
-                add_styled_card(slide, c_l, c_t, Inches(3.75), Inches(1.22), th["card"], th["border"], 1, rad)
-                add_text(slide, c_l + Inches(0.18), c_t + Inches(0.15), Inches(3.4), Inches(0.95), f"▪ {hl}", size=12, color=th["text"], font_name=b_font)
-
-            add_fun_fact_box(slide, Inches(0.65), Inches(5.85), Inches(12.05), Inches(1.15), cfg["fun_fact"], fun_fact, th)
-
-    # 3. OXIRGI XULOSA SLAYDI
-    s_end = prs.slides.add_slide(blank)
-    add_slide_transition(s_end, "fade")
-    set_slide_bg(s_end, th["bg"])
-
-    add_text(s_end, Inches(1.0), Inches(0.95), Inches(11.333), Inches(0.75), cfg["conclusion_title"], size=32, bold=True, color=th["accent"], align=PP_ALIGN.CENTER, font_name=t_font)
-    add_text(s_end, Inches(1.0), Inches(1.8), Inches(11.333), Inches(0.4), cfg["conclusion_sub"], size=15, color=th["muted"], align=PP_ALIGN.CENTER, font_name=b_font)
-
-    c_cards = data.get("conclusion_cards", [])[:3]
-    col_w = Inches(3.55)
-    col_gap = Inches(0.4)
-    for idx, card_info in enumerate(c_cards):
-        left = Inches(0.92) + idx * (col_w + col_gap)
-        add_styled_card(s_end, left, Inches(2.5), col_w, Inches(2.6), th["card"], th["border"], 1.2, rad)
-        add_text(s_end, left + Inches(0.22), Inches(2.7), col_w - Inches(0.44), Inches(0.5), card_info.get("heading", ""), size=17, bold=True, color=th["accent"], font_name=t_font)
-        add_text(s_end, left + Inches(0.22), Inches(3.3), col_w - Inches(0.44), Inches(1.65), card_info.get("text", ""), size=13, color=th["text"], font_name=b_font)
-
-    add_fun_fact_box(s_end, Inches(0.92), Inches(5.4), Inches(11.45), Inches(1.05), "", data.get("final_quote", ""), th)
     prs.save(filename)
 
 
 def try_convert_to_pdf(pptx_path: str) -> str | None:
-    """Agar tizimda LibreOffice o'rnatilgan bo'lsa, .pptx ni bepul PDF ga aylantiradi."""
     out_dir = os.path.dirname(os.path.abspath(pptx_path))
     pdf_path = os.path.splitext(pptx_path)[0] + ".pdf"
     for cmd in ["soffice", "libreoffice", r"C:\Program Files\LibreOffice\program\soffice.exe"]:
@@ -983,15 +721,15 @@ async def approve_callback(call: types.CallbackQuery):
     pptx_path = f"presentation_{uid}.pptx"
     pdf_path = None
     try:
-        full_data = await asyncio.to_thread(
-            generate_full_presentation_data,
+        autonomous_data = await asyncio.to_thread(
+            generate_autonomous_slides_json,
             session["source_text"],
             session["outline"],
             cfg["prompt_lang"],
             session.get("purpose", "Zamonaviy ekspert sharhi"),
             session.get("notes", "")
         )
-        await asyncio.to_thread(create_presentation, full_data, pptx_path, cfg)
+        await asyncio.to_thread(render_autonomous_presentation, autonomous_data, pptx_path)
 
         topic_title = session["outline"].get("short_topic", session["display_topic"])
         safe_name = "".join(c for c in topic_title[:25] if c.isalnum() or c in (" ", "-", "_")).strip() or "presentation"
