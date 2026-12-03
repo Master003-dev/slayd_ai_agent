@@ -1,14 +1,8 @@
 import os
-import io
 import re
 import json
 import time
-import random
 import asyncio
-import subprocess
-import urllib.parse
-import requests
-from PIL import Image
 from docx import Document
 from pypdf import PdfReader
 from aiohttp import web
@@ -17,20 +11,17 @@ from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart
 from aiogram.types import (
     FSInputFile,
+    InputMediaPhoto,
     ReplyKeyboardMarkup,
     KeyboardButton,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
 )
 from google import genai
-from pptx import Presentation
-from pptx.util import Inches, Pt
-from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_SHAPE
-from pptx.enum.text import PP_ALIGN, MSO_AUTO_SIZE
-from pptx.oxml import parse_xml
 
-# Serverda muhit o'zgaruvchilaridan (ENV) oladi
+from preview_gen import DESIGN_STYLES, generate_style_previews
+from pptx_builder import build_gamma_presentation, try_convert_to_pdf
+
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
@@ -46,50 +37,74 @@ LANG_CONFIG = {
         "prompt_lang": "o'zbek tilida",
         "ask_topic": "Til tanlandi: 🇺🇿 *O'zbekcha*\n\nMenga taqdimot mavzusini yozing yoki tayyor **Word (.docx) / PDF** fayl yuboring:",
         "choose_count": "📊 *1-qadam: Slaydlar sonini tanlang:*",
-        "choose_purpose": "🎯 *2-qadam: Taqdimot maqsadi va chuqurligini tanlang:*",
+        "choose_design": "🎨 *2-qadam: Dizayn uslubini ko'rib chiqing va tanlang!*\n\nPastdagi raqamlardan birini bosing — men sizga o'sha dizaynning **4 ta slayd ko'rinishini (rasm albomi)** ko'rsataman:",
+        "btn_select_this": "✅ Shu dizaynni tanlash",
         "ask_notes": "✍️ *3-qadam: Qo'shimcha talab yoki urg'u beriladigan jihat bormi?*\n\nMasalan: _\"Ko'proq raqamlar va tarixiy faktlar bo'lsin\"_ deb yozing yoki **\"⏭ O'tkazib yuborish\"** tugmasini bosing:",
         "skip_btn": "⏭ O'tkazib yuborish",
-        "making_outline": "🧠 Mavzu tahlil qilinib, reja tuzilmoqda...",
+        "making_outline": "🧠 Mavzu tahlil qilinib, boy reja tuzilmoqda...",
         "outline_title": "📋 *Taqdimot rejasi:*\n\n{outline}\n\nTasdiqlaysizmi?",
         "btn_approve": "✅ Tasdiqlash va yaratish",
         "btn_regen": "🔄 Rejani qayta tuzish",
-        "wait": "🎨 Gemini noldan noyob dizayn, aniq koordinatalar va HD rasmlar bilan taqdimot chizmoqda (30-50 soniya)...",
-        "done": "✅ \"{topic}\" mavzusidagi mutlaqo noyob taqdimotingiz tayyor!\n💡 *Maslahat:* PowerPoint'da ochib *F5* bossangiz, barcha animatsiyalar ishlaydi.",
+        "wait": "🎨 Gamma uslubida boy infografikalar, kartochkalar va HD rasmlar bilan slaydlar yig'ilmoqda (30-45 soniya)...",
+        "done": "✅ \"{topic}\" mavzusidagi to'la-to'kis taqdimotingiz tayyor!\n💡 *Maslahat:* PowerPoint'da ochib *F5* bossangiz, barcha animatsiyalar ishlaydi.",
         "pdf_caption": "📄 Telefon uchun qulay PDF ko'rinishi",
+        "subtitle": "Sun'iy intellekt yordamida yaratildi",
+        "key_facts": "Asosiy ko'rsatkichlar",
+        "famous_for": "Chuqur tahlil va jihatlar",
+        "fun_fact": "Muhim fakt:",
+        "timeline_lbl": "Rivojlanish bosqichlari",
+        "conclusion_title": "XULOSA VA YAKUNIY TAHLIL",
+        "conclusion_sub": "Asosiy xulosalar va kelajak istiqbollari",
         "file_read_ok": "📎 Fayl o'qildi! Endi slaydlar sonini tanlang:",
         "file_err": "❌ Faylni o'qib bo'lmadi. Iltimos, matnli .docx yoki .pdf yuboring."
     },
     "🇬🇧 English": {
         "prompt_lang": "in English",
-        "ask_topic": "Language selected: 🇬🇧 *English*\n\nSend me a topic, long text, or upload a **Word (.docx) / PDF** file:",
+        "ask_topic": "Language selected: 🇬🇧 *English*\n\nSend me a topic or upload a **Word (.docx) / PDF** file:",
         "choose_count": "📊 *Step 1: Choose number of slides:*",
-        "choose_purpose": "🎯 *Step 2: Choose presentation purpose & depth:*",
+        "choose_design": "🎨 *Step 2: Preview & choose a design style!*\n\nTap any style below to see **4 sample slide previews** before selecting:",
+        "btn_select_this": "✅ Select This Design",
         "ask_notes": "✍️ *Step 3: Any specific focus or instructions?*\n\nType your notes or press **\"⏭ Skip\"**:",
         "skip_btn": "⏭ Skip",
-        "making_outline": "🧠 Analyzing topic and generating outline...",
+        "making_outline": "🧠 Analyzing topic and generating rich outline...",
         "outline_title": "📋 *Presentation Outline:*\n\n{outline}\n\nApprove and generate?",
         "btn_approve": "✅ Approve & Generate",
         "btn_regen": "🔄 Regenerate Outline",
-        "wait": "🎨 Gemini is custom-designing every layout and fetching HD visuals (30-50 sec)...",
-        "done": "✅ Your one-of-a-kind presentation on \"{topic}\" is ready!\n💡 *Tip:* Press *F5* in PowerPoint to view slide transitions.",
+        "wait": "🎨 Crafting Gamma-style rich infographics, cards & HD visuals (30-45 sec)...",
+        "done": "✅ Your rich presentation on \"{topic}\" is ready!\n💡 *Tip:* Press *F5* in PowerPoint to view slide transitions.",
         "pdf_caption": "📄 Mobile-friendly PDF version",
+        "subtitle": "Created with AI",
+        "key_facts": "Key Metrics & Data",
+        "famous_for": "In-Depth Analysis",
+        "fun_fact": "Key Insight:",
+        "timeline_lbl": "Evolution & Milestones",
+        "conclusion_title": "CONCLUSION & KEY TAKEAWAYS",
+        "conclusion_sub": "Core insights and future outlook",
         "file_read_ok": "📎 File extracted! Choose number of slides:",
         "file_err": "❌ Could not read file. Please send a valid .docx or .pdf document."
     },
     "🇷🇺 Русский": {
         "prompt_lang": "на русском языке",
-        "ask_topic": "Выбран язык: 🇷🇺 *Русский*\n\nНапишите тему, длинный текст или отправьте **Word (.docx) / PDF** файл:",
+        "ask_topic": "Выбран язык: 🇷🇺 *Русский*\n\nНапишите тему или отправьте **Word (.docx) / PDF** файл:",
         "choose_count": "📊 *Шаг 1: Выберите количество слайдов:*",
-        "choose_purpose": "🎯 *Шаг 2: Выберите цель и глубину презентации:*",
+        "choose_design": "🎨 *Шаг 2: Посмотрите примеры и выберите дизайн!*\n\nНажмите на любой стиль ниже — я пришлю **4 примера слайдов (альбом)** этого дизайна:",
+        "btn_select_this": "✅ Выбрать этот дизайн",
         "ask_notes": "✍️ *Шаг 3: Есть ли особые пожелания или акценты?*\n\nНапишите уточнения или нажмите **«⏭ Пропустить»**:",
         "skip_btn": "⏭ Пропустить",
-        "making_outline": "🧠 Анализирую тему и составляю план...",
+        "making_outline": "🧠 Анализирую тему и составляю насыщенный план...",
         "outline_title": "📋 *План презентации:*\n\n{outline}\n\nПодтвердить и создать?",
         "btn_approve": "✅ Подтвердить и создать",
         "btn_regen": "🔄 Переделать план",
-        "wait": "🎨 Gemini с нуля проектирует уникальный дизайн каждого слайда и грузит HD-фото (30-50 сек)...",
-        "done": "✅ Ваша уникальная презентация на тему «{topic}» готова!\n💡 *Совет:* Нажмите *F5* в PowerPoint для просмотра анимаций.",
+        "wait": "🎨 Собираю слайды в стиле Gamma с инфографикой, карточками и HD-фото (30-45 сек)...",
+        "done": "✅ Ваша насыщенная презентация на тему «{topic}» готова!\n💡 *Совет:* Нажмите *F5* в PowerPoint для просмотра анимаций.",
         "pdf_caption": "📄 Удобная PDF-версия для телефона",
+        "subtitle": "Создано с помощью ИИ",
+        "key_facts": "Ключевые показатели",
+        "famous_for": "Глубокий анализ",
+        "fun_fact": "Важный факт:",
+        "timeline_lbl": "Этапы развития",
+        "conclusion_title": "ЗАКЛЮЧЕНИЕ И ВЫВОДЫ",
+        "conclusion_sub": "Основные итоги и перспективы",
         "file_read_ok": "📎 Файл прочитан! Выберите количество слайдов:",
         "file_err": "❌ Не удалось прочитать файл. Отправьте текстовый .docx или .pdf."
     }
@@ -115,17 +130,22 @@ def get_count_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-def get_purpose_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[
+def get_design_gallery_keyboard(cfg: dict, current_style: str = None) -> InlineKeyboardMarkup:
+    rows = [
         [
-            InlineKeyboardButton(text="🎓 Ilmiy / Batafsil tahlil", callback_data="purp_academic"),
-            InlineKeyboardButton(text="💼 Biznes / Pitch Deck", callback_data="purp_business"),
+            InlineKeyboardButton(text="1️⃣ Cyber Dark", callback_data="prev_style_1"),
+            InlineKeyboardButton(text="2️⃣ Editorial", callback_data="prev_style_2"),
+            InlineKeyboardButton(text="3️⃣ Bento Blue", callback_data="prev_style_3"),
         ],
         [
-            InlineKeyboardButton(text="🎨 Kreativ / Vizual hikoya", callback_data="purp_creative"),
-            InlineKeyboardButton(text="⚡ Zamonaviy / Ekspert", callback_data="purp_expert"),
+            InlineKeyboardButton(text="4️⃣ Emerald", callback_data="prev_style_4"),
+            InlineKeyboardButton(text="5️⃣ Crimson", callback_data="prev_style_5"),
+            InlineKeyboardButton(text="6️⃣ Minimalist", callback_data="prev_style_6"),
         ]
-    ])
+    ]
+    if current_style:
+        rows.append([InlineKeyboardButton(text=cfg["btn_select_this"], callback_data=f"pick_{current_style}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def get_skip_keyboard(cfg: dict) -> InlineKeyboardMarkup:
@@ -192,14 +212,13 @@ def call_gemini_with_retry(prompt: str) -> str:
     raise last_err
 
 
-def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpose: str, notes: str) -> dict:
+def generate_outline(source_text: str, prompt_lang: str, slide_count: int, notes: str) -> dict:
     inner_count = max(4, slide_count - 2)
     prompt = f"""
     Asosiy mavzu yoki matn:
     \"\"\"{source_text[:6000]}\"\"\"
 
-    Taqdimot maqsadi/uslubi: {purpose}
-    Qo'shimcha talablar: {notes or "Standart chuqur yoritish"}
+    Qo'shimcha talablar: {notes or "Chuqur, faktlarga boy yoritish"}
 
     Shu asosda {prompt_lang} {slide_count} ta slayddan iborat chuqur taqdimot rejasini tuz.
     MUHIM: Javobni FAQAT yaroqli JSON formatida qaytar. Matn ichida ikkitalik qo'shtirnoq (") ishlatma, yakka tirnoq (') ishlat.
@@ -223,336 +242,82 @@ def generate_outline(source_text: str, prompt_lang: str, slide_count: int, purpo
     return clean_json_response(call_gemini_with_retry(prompt))
 
 
-def generate_autonomous_slides_json(source_text: str, outline_data: dict, prompt_lang: str, purpose: str, notes: str) -> dict:
+def generate_rich_presentation_data(source_text: str, outline_data: dict, prompt_lang: str, notes: str) -> dict:
     sections = outline_data.get("section_titles", [])
     safe_main = outline_data.get("main_title", "TAQDIMOT").replace('"', "'")
     safe_sub = outline_data.get("subtitle", "").replace('"', "'")
-    art_direction = random.choice([
-        "Swiss Editorial Magazine (asimmetrik ustunlar, ingichka aksent chiziqlar, katta tipografiya)",
-        "Bento Modular Grid (turli o'lchamdagi 3-5 ta blok-kartochkalar va yirik raqamlar)",
-        "Cinematic Split-Canvas (bir tomonda to'liq rasm, ikkinchi tomonda qatlamli matn bloklari)",
-        "Modern Infographic Showcase (katta statistik ko'rsatkichlar, markaziy vizual va tahlil panellari)",
-        "Minimalist Gallery Framing (keng havo/bo'shliq, ramkali HD suratlar va toza matn ustunlari)"
-    ])
-
     prompt = f"""
-    Sen dunyo darajasidagi Art-Direktor va Taqdimot Arxitektorisan.
-    Senga 16:9 o'lchamli bo'sh PowerPoint xolsti berilgan: Kengligi = 13.33 dyuym (x: 0.0 dan 13.33 gacha), Balandligi = 7.5 dyuym (y: 0.0 dan 7.5 gacha).
-    HAR BIR SLAYDNING HAR BIR ELEMENTINI (x, y, w, h) SEN O'ZING CHIZASAN!
+    Sen Gamma AI kabi professional taqdimot kontent muallifisan.
+    Vazifa: har bir slaydni BOY, CHUQUR, RAQAMLARGA BOY MA'LUMOTLAR bilan to'ldirib tashlash.
 
-    Tanlangan badiiy yo'nalish: {art_direction}
-    Asosiy mavzu: \"\"\"{source_text[:7500]}\"\"\"
-    Maqsad: {purpose}
+    Asosiy mavzu: \"\"\"{source_text[:8000]}\"\"\"
     Qo'shimcha talablar: {notes or "Yo'q"}
-    Muqova: "{safe_main}" — "{safe_sub}"
-    Bo'limlar ({len(sections)} ta): {json.dumps(sections, ensure_ascii=False)}
+    Tasdiqlangan bo'limlar ({len(sections)} ta): {json.dumps(sections, ensure_ascii=False)}
 
-    MATEMATIK VA GEOMETRIK QOIDALAR (HARFLAR USTMA-UST TUSHMASLIGI UCHUN QAT'IY BAJAR):
-    1. Slayd chegarasi: har bir element uchun x >= 0.4, y >= 0.35, x + w <= 12.93, y + h <= 7.15 (faqat fon rasmi to'liq 0,0,13.33,7.5 bo'lishi mumkin).
-    2. USTMA-UST TUSHMASLIK QOIDASI: Ikkita "text" elementi yoki "text" bilan "image" elementi hech qachon bir xil koordinataga tushmasin! Ikkita vertikal matn bloki orasida kamida 0.35 dyuym bo'sh joy qoldir: yani `keyingi_y >= oldingi_y + oldingi_h + 0.35`.
-    3. MATN SIG'IMI VA SHRIFT:
-       - Katta sarlavha uchun: `font_size`: 22-26, `h`: kamida 0.75 (agar 2 qator bo'lsa `h`: 1.0).
-       - Batafsil tahlil matni (200-280 belgi) uchun: `font_size`: 12 yoki 13, `w`: kamida 5.5, `h`: kamida 1.8.
-       - Ro'yxatlar (3-4 ta punkt) uchun: `font_size`: 11 yoki 12, `w`: kamida 5.0, `h`: kamida 1.8.
-       - Kichik kartochka ichidagi matn uchun: matnni 80-110 belgidan oshirma va `font_size`: 11-12 qo'y.
-    4. Har bir slayd ({len(sections) + 2} ta slayd) O'ZIGA XOS KOMPOZITSIYADA bo'lsin, oldingi slaydni takrorlama!
-    5. Element turlari ("elements"):
-       - "shape": Fon bezagi yoki karta ("shape_type": "rect" | "round_rect", "x", "y", "w", "h", "fill_rgb", "border_rgb", "radius"). Eslatma: agar matn karta ichida bo'lsa, matn koordinatasi karta ichida 0.2 dyuym ichkarida bo'lsin!
-       - "image": HD rasm ("query": inglizcha 2-3 so'z, "x", "y", "w", "h").
-       - "text": Matn ("content": {prompt_lang}, "x", "y", "w", "h", "font_size", "bold", "color_rgb", "align", "font_name").
+    HAR BIR SLAYD UCHUN {prompt_lang} QUYIDAGILARNI TO'LIQ YOZ:
+    - "summary": 3-4 gapdan iborat batafsil, mazmunli kirish tahlili (240-320 belgi).
+    - "stats": 4 ta aniq raqamli yoki faktik ko'rsatkich.
+    - "cards": 3 ta alohida tahliliy kartochka ("heading": qisqa sarlavha, "body": 2 gaplik batafsil izoh).
+    - "highlights": 4 ta muhim fakt/xulosa (har biri 1-2 gapdan iborat).
+    - "timeline": 3 ta ketma-ket bosqich ("step": yil yoki bosqich nomi, "desc": 1-2 gaplik izoh).
+    - "fun_fact": Ushbu mavzuga oid kam ma'lum bo'lgan qiziqarli yoki ilmiy fakt (2 gap).
+    - "image_query_1" va "image_query_2": Wikimedia Commons / Wikipedia'dan aynan shu bo'limga mos haqiqiy rasm topish uchun INGLIZ TILIDA 2-3 so'zli aniq predmet nomi (masalan: "Medieval iron sword", "Cannon artillery history", "Modern fighter jet", "Persian cat portrait").
 
-    MUHIM: Javobni FAQAT yaroqli JSON formatida qaytar. Matn ("content") ichida ASLO ikkitalik qo'shtirnoq (") ishlatma, yakka tirnoq (') yoki « » ishlat!
+    MUHIM: Javobni FAQAT yaroqli JSON formatida qaytar. Matn ichida ASLO ikkitalik qo'shtirnoq (") ishlatma, yakka tirnoq (') yoki « » ishlat!
     {{
+        "main_title": "{safe_main}",
+        "subtitle": "{safe_sub}",
+        "cover_query_1": "specific english main subject photo",
+        "cover_query_2": "different specific english related photo",
         "slides": [
             {{
-                "bg_rgb": [15, 23, 42],
-                "transition": "fade",
-                "elements": [
-                    {{"type": "image", "query": "english search query", "x": 7.5, "y": 0.4, "w": 5.4, "h": 6.7}},
-                    {{"type": "shape", "shape_type": "rect", "x": 0.6, "y": 1.6, "w": 0.14, "h": 4.2, "fill_rgb": [56, 189, 248], "border_rgb": null, "radius": 0}},
-                    {{"type": "text", "content": "SARLAVHA", "x": 1.0, "y": 1.6, "w": 6.0, "h": 1.8, "font_size": 32, "bold": true, "color_rgb": [255, 255, 255], "align": "left", "font_name": "Georgia"}},
-                    {{"type": "text", "content": "Podzagolovok matni", "x": 1.0, "y": 3.8, "w": 6.0, "h": 1.4, "font_size": 15, "bold": false, "color_rgb": [148, 163, 184], "align": "left", "font_name": "Calibri"}}
-                ]
+                "title": "Bo'lim sarlavhasi",
+                "tagline": "Kalit so'z 1 • Kalit so'z 2 • Kalit so'z 3",
+                "summary": "3-4 gapdan iborat chuqur tahliliy matn.",
+                "stats": [
+                    {{"label": "Ko'rsatkich 1", "value": "Qiymat 1"}},
+                    {{"label": "Ko'rsatkich 2", "value": "Qiymat 2"}},
+                    {{"label": "Ko'rsatkich 3", "value": "Qiymat 3"}},
+                    {{"label": "Ko'rsatkich 4", "value": "Qiymat 4"}}
+                ],
+                "cards": [
+                    {{"heading": "1-jihat", "body": "2 gapdan iborat batafsil tushuntirish."}},
+                    {{"heading": "2-jihat", "body": "2 gapdan iborat batafsil tushuntirish."}},
+                    {{"heading": "3-jihat", "body": "2 gapdan iborat batafsil tushuntirish."}}
+                ],
+                "highlights": [
+                    "1-batafsil muhim tezis va sababi",
+                    "2-batafsil muhim tezis va natijasi",
+                    "3-batafsil muhim tezis va misoli",
+                    "4-batafsil muhim tezis va xulosasi"
+                ],
+                "timeline": [
+                    {{"step": "1-bosqich", "desc": "Qisqa izoh"}},
+                    {{"step": "2-bosqich", "desc": "Qisqa izoh"}},
+                    {{"step": "3-bosqich", "desc": "Qisqa izoh"}}
+                ],
+                "fun_fact": "2 gapdan iborat qiziqarli ilmiy yoki tarixiy fakt.",
+                "image_query_1": "specific english noun",
+                "image_query_2": "another specific english noun"
             }}
-        ]
+        ],
+        "conclusion_cards": [
+            {{"heading": "1-asosiy xulosa", "text": "3 gapdan iborat batafsil yakuniy tahlil"}},
+            {{"heading": "2-asosiy xulosa", "text": "3 gapdan iborat batafsil yakuniy tahlil"}},
+            {{"heading": "3-asosiy xulosa", "text": "3 gapdan iborat batafsil yakuniy tahlil"}}
+        ],
+        "final_quote": "Yakuniy chuqur va ilhomlantiruvchi xulosa."
     }}
     """
     for _ in range(2):
         try:
             raw = call_gemini_with_retry(prompt)
             data = clean_json_response(raw)
-            if isinstance(data, dict) and len(data.get("slides", [])) >= 2:
+            if isinstance(data, dict) and len(data.get("slides", [])) >= 1:
                 return data
         except Exception:
             time.sleep(1.5)
     return clean_json_response(call_gemini_with_retry(prompt))
-
-
-def parse_rgb(val, fallback: tuple[int, int, int]) -> RGBColor:
-    try:
-        if isinstance(val, list) and len(val) >= 3:
-            r = max(0, min(255, int(val[0])))
-            g = max(0, min(255, int(val[1])))
-            b = max(0, min(255, int(val[2])))
-            return RGBColor(r, g, b)
-    except Exception:
-        pass
-    return RGBColor(*fallback)
-
-
-def clamp_box(x, y, w, h) -> tuple[float, float, float, float]:
-    x = max(0.0, min(12.8, float(x)))
-    y = max(0.0, min(7.0, float(y)))
-    w = max(0.05, min(13.333 - x, float(w)))
-    h = max(0.05, min(7.5 - y, float(h)))
-    return x, y, w, h
-
-
-def boxes_overlap(b1: tuple[float, float, float, float], b2: tuple[float, float, float, float], pad: float = 0.08) -> bool:
-    x1, y1, w1, h1 = b1
-    x2, y2, w2, h2 = b2
-    return not (
-        x1 + w1 + pad <= x2 or
-        x2 + w2 + pad <= x1 or
-        y1 + h1 + pad <= y2 or
-        y2 + h2 + pad <= y1
-    )
-
-
-def estimate_text_height_and_font(content: str, w: float, h: float, requested_size: int) -> tuple[int, float]:
-    """Matn qutiga sig'ishi uchun shrift o'lchamini avtomatik moslaydi va real balandlikni hisoblaydi."""
-    size = max(9, min(42, requested_size))
-    lines = content.split("\n")
-    while size > 9:
-        chars_per_line = max(12, int((w * 72) / (size * 0.56)))
-        total_visual_lines = 0
-        for line in lines:
-            total_visual_lines += max(1, (len(line) + chars_per_line - 1) // chars_per_line)
-        needed_h = total_visual_lines * (size * 1.38 / 72.0)
-        if needed_h <= h * 0.96:
-            return size, needed_h
-        size -= 1
-    chars_per_line = max(12, int((w * 72) / (9 * 0.56)))
-    total_visual_lines = sum(max(1, (len(l) + chars_per_line - 1) // chars_per_line) for l in lines)
-    return 9, total_visual_lines * (9 * 1.38 / 72.0)
-
-
-def add_slide_transition(slide, style: str = "fade"):
-    ns = "http://" + "schemas.openxmlformats.org/presentationml/2006/main"
-    effects = {
-        "fade": "<p:fade/>",
-        "push": '<p:push dir="r"/>',
-        "wipe": '<p:wipe dir="d"/>',
-        "uncover": '<p:uncover dir="l"/>',
-        "cover": '<p:cover dir="u"/>',
-        "split": '<p:split orient="vert" dir="out"/>',
-    }
-    effect_tag = effects.get(style, "<p:fade/>")
-    xml_str = f'<p:transition xmlns:p="{ns}" spd="med">{effect_tag}</p:transition>'
-    slide._element.append(parse_xml(xml_str))
-
-
-def search_wikimedia_image(query: str) -> str | None:
-    headers = {"User-Agent": "SlaydAIAgent/3.1 (Educational Presentation Bot)"}
-    try:
-        api_url = "https://" + "commons.wikimedia.org/w/api.php"
-        params = {
-            "action": "query",
-            "format": "json",
-            "generator": "search",
-            "gsrsearch": f"filetype:bitmap {query}",
-            "gsrnamespace": 6,
-            "gsrlimit": 6,
-            "prop": "imageinfo",
-            "iiprop": "url|size",
-            "iiurlwidth": 1280
-        }
-        resp = requests.get(api_url, params=params, headers=headers, timeout=8)
-        if resp.status_code == 200:
-            pages = resp.json().get("query", {}).get("pages", {})
-            candidates = []
-            for p in pages.values():
-                ii = p.get("imageinfo", [{}])[0]
-                w = ii.get("width", 0)
-                h = ii.get("height", 0)
-                thumb_url = ii.get("thumburl") or ii.get("url")
-                if thumb_url and w >= 500 and h >= 350 and not thumb_url.lower().endswith((".svg", ".tif", ".tiff")):
-                    candidates.append(thumb_url)
-            if candidates:
-                return random.choice(candidates[:3])
-    except Exception:
-        pass
-    return None
-
-
-def fetch_cropped_image(query: str, width_px: int, height_px: int, seed: int) -> io.BytesIO | None:
-    headers = {"User-Agent": "SlaydAIAgent/3.1 (Educational Presentation Bot)"}
-    urls = []
-
-    wiki_url = search_wikimedia_image(query)
-    if wiki_url:
-        urls.append(wiki_url)
-
-    encoded = urllib.parse.quote(query)
-    base_lorem = "https://" + "loremflickr.com"
-    base_picsum = "https://" + "picsum.photos"
-    urls.extend([
-        f"{base_lorem}/{width_px}/{height_px}/{encoded}?lock={seed}",
-        f"{base_picsum}/seed/{seed}/{width_px}/{height_px}"
-    ])
-
-    for url in urls:
-        try:
-            resp = requests.get(url, headers=headers, timeout=10)
-            if resp.status_code == 200 and len(resp.content) > 5000:
-                img = Image.open(io.BytesIO(resp.content)).convert("RGB")
-                target_ratio = width_px / height_px
-                w, h = img.size
-                current_ratio = w / h
-                if current_ratio > target_ratio:
-                    new_w = int(h * target_ratio)
-                    left = (w - new_w) // 2
-                    img = img.crop((left, 0, left + new_w, h))
-                else:
-                    new_h = int(w / target_ratio)
-                    top = (h - new_h) // 2
-                    img = img.crop((0, top, w, top + new_h))
-                img = img.resize((width_px, height_px), Image.Resampling.LANCZOS)
-
-                out = io.BytesIO()
-                img.save(out, format="JPEG", quality=92)
-                out.seek(0)
-                return out
-        except Exception:
-            continue
-    return None
-
-
-def render_autonomous_presentation(data: dict, filename: str):
-    prs = Presentation()
-    prs.slide_width = Inches(13.333)
-    prs.slide_height = Inches(7.5)
-    blank = prs.slide_layouts[6]
-
-    align_map = {
-        "left": PP_ALIGN.LEFT,
-        "center": PP_ALIGN.CENTER,
-        "right": PP_ALIGN.RIGHT,
-        "justify": PP_ALIGN.JUSTIFY
-    }
-    shape_map = {
-        "rect": MSO_SHAPE.RECTANGLE,
-        "round_rect": MSO_SHAPE.ROUNDED_RECTANGLE,
-        "oval": MSO_SHAPE.OVAL
-    }
-
-    rand_seed = random.randint(100, 9999)
-    slides_spec = data.get("slides", [])
-
-    for s_idx, s_spec in enumerate(slides_spec):
-        slide = prs.slides.add_slide(blank)
-        add_slide_transition(slide, s_spec.get("transition", "fade"))
-
-        bg = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(13.333), Inches(7.5))
-        bg.fill.solid()
-        bg.fill.fore_color.rgb = parse_rgb(s_spec.get("bg_rgb"), (248, 250, 252))
-        bg.line.fill.background()
-
-        elements = s_spec.get("elements", [])
-        placed_text_boxes: list[tuple[float, float, float, float]] = []
-
-        for e_idx, el in enumerate(elements):
-            el_type = el.get("type", "")
-            x, y, w, h = clamp_box(
-                el.get("x", 0.5),
-                el.get("y", 0.5),
-                el.get("w", 4.0),
-                el.get("h", 1.5)
-            )
-
-            if el_type == "shape":
-                st = shape_map.get(el.get("shape_type", "round_rect"), MSO_SHAPE.ROUNDED_RECTANGLE)
-                shp = slide.shapes.add_shape(st, Inches(x), Inches(y), Inches(w), Inches(h))
-                if st == MSO_SHAPE.ROUNDED_RECTANGLE:
-                    shp.adjustments[0] = max(0.0, min(0.2, float(el.get("radius", 0.04))))
-                shp.fill.solid()
-                shp.fill.fore_color.rgb = parse_rgb(el.get("fill_rgb"), (255, 255, 255))
-                border_rgb = el.get("border_rgb")
-                if border_rgb:
-                    shp.line.color.rgb = parse_rgb(border_rgb, (200, 200, 200))
-                    shp.line.width = Pt(1.2)
-                else:
-                    shp.line.fill.background()
-
-            elif el_type == "image":
-                query = el.get("query", "modern concept")
-                px_w = max(300, int(w * 120))
-                px_h = max(250, int(h * 120))
-                img_stream = fetch_cropped_image(query, px_w, px_h, seed=rand_seed + s_idx * 10 + e_idx)
-                if img_stream:
-                    slide.shapes.add_picture(img_stream, Inches(x), Inches(y), width=Inches(w), height=Inches(h))
-
-            elif el_type == "text":
-                content = str(el.get("content", "")).strip()
-                if not content:
-                    continue
-
-                # Ustma-ust tushishni tekshirish va kerak bo'lsa pastga surish
-                for prev_box in placed_text_boxes:
-                    if boxes_overlap((x, y, w, h), prev_box, pad=0.1):
-                        new_y = prev_box[1] + prev_box[3] + 0.18
-                        if new_y + 0.4 <= 7.35:
-                            y = new_y
-                            h = max(0.4, min(h, 7.35 - y))
-
-                req_size = int(el.get("font_size", 14))
-                fitted_size, real_h = estimate_text_height_and_font(content, w, h, req_size)
-                effective_h = max(h, min(real_h + 0.1, 7.4 - y))
-                placed_text_boxes.append((x, y, w, effective_h))
-
-                tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(effective_h))
-                tf = tb.text_frame
-                tf.word_wrap = True
-                tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
-                tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
-
-                f_bold = bool(el.get("bold", False))
-                f_color = parse_rgb(el.get("color_rgb"), (30, 41, 59))
-                f_align = align_map.get(str(el.get("align", "left")).lower(), PP_ALIGN.LEFT)
-                f_name = str(el.get("font_name", "Calibri"))
-
-                lines = content.split("\n")
-                for l_idx, line in enumerate(lines):
-                    p = tf.paragraphs[0] if l_idx == 0 else tf.add_paragraph()
-                    p.alignment = f_align
-                    p.text = line
-                    p.font.name = f_name
-                    p.font.size = Pt(fitted_size)
-                    p.font.bold = f_bold
-                    p.font.color.rgb = f_color
-                    if len(lines) > 1:
-                        p.space_after = Pt(4)
-
-    prs.save(filename)
-
-
-def try_convert_to_pdf(pptx_path: str) -> str | None:
-    out_dir = os.path.dirname(os.path.abspath(pptx_path))
-    pdf_path = os.path.splitext(pptx_path)[0] + ".pdf"
-    for cmd in ["soffice", "libreoffice", r"C:\Program Files\LibreOffice\program\soffice.exe"]:
-        try:
-            subprocess.run(
-                [cmd, "--headless", "--convert-to", "pdf", "--outdir", out_dir, pptx_path],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=30,
-                check=True,
-            )
-            if os.path.exists(pdf_path):
-                return pdf_path
-        except Exception:
-            continue
-    return None
 
 
 # ==================== TELEGRAM HANDLERLAR ====================
@@ -635,26 +400,76 @@ async def count_callback(call: types.CallbackQuery):
 
     count = int(call.data.split("_")[1])
     user_sessions[uid]["slide_count"] = count
-    user_sessions[uid]["step"] = "purpose"
-    await call.message.edit_text(cfg["choose_purpose"], parse_mode="Markdown", reply_markup=get_purpose_keyboard())
+    user_sessions[uid]["step"] = "design"
+    await call.message.edit_text(
+        cfg["choose_design"],
+        parse_mode="Markdown",
+        reply_markup=get_design_gallery_keyboard(cfg)
+    )
 
 
-@dp.callback_query(F.data.startswith("purp_"))
-async def purpose_callback(call: types.CallbackQuery):
+@dp.callback_query(F.data.startswith("prev_"))
+async def preview_design_callback(call: types.CallbackQuery):
     uid = call.from_user.id
     cfg = LANG_CONFIG[user_langs.get(uid, "🇺🇿 O'zbekcha")]
     if uid not in user_sessions:
         await call.answer("Avval mavzu yozing!", show_alert=True)
         return
 
-    purpose_map = {
-        "purp_academic": "Ilmiy, akademik va chuqur faktlarga asoslangan tahlil",
-        "purp_business": "Biznes, strategiya, raqamlar va natijaga yo'naltirilgan taqdimot",
-        "purp_creative": "Kreativ, vizual hikoya va ilhomlantiruvchi uslub",
-        "purp_expert": "Zamonaviy ekspert sharhi va amaliy misollar"
-    }
-    user_sessions[uid]["purpose"] = purpose_map.get(call.data, "Zamonaviy ekspert sharhi")
+    style_key = call.data.replace("prev_", "")
+    st_info = DESIGN_STYLES.get(style_key, DESIGN_STYLES["style_1"])
+    await call.answer(f"{st_info['name']} yuklanmoqda...")
+
+    # 4 ta namunaviy slayd rasmini yaratib albom (MediaGroup) qilib yuboradi
+    img_paths = await asyncio.to_thread(generate_style_previews, style_key)
+    media = []
+    for idx, p in enumerate(img_paths):
+        cap = f"*{st_info['name']}*\n{st_info['desc']}" if idx == 0 else None
+        media.append(InputMediaPhoto(media=FSInputFile(p), caption=cap, parse_mode="Markdown" if cap else None))
+
+    # Eski albom xabarlari bo'lsa o'chirib tozalaydi
+    old_album_ids = user_sessions[uid].get("album_ids", [])
+    for mid in old_album_ids:
+        try:
+            await bot.delete_message(chat_id=call.message.chat.id, message_id=mid)
+        except Exception:
+            pass
+
+    sent_msgs = await call.message.answer_media_group(media=media)
+    user_sessions[uid]["album_ids"] = [m.message_id for m in sent_msgs]
+
+    try:
+        await call.message.delete()
+    except Exception:
+        pass
+
+    await call.message.answer(
+        f"🎨 Tanlangan ko'rinish: *{st_info['name']}*\n\nBoshqa dizaynlarni ham ko'rishingiz yoki shuni tasdiqlashingiz mumkin:",
+        parse_mode="Markdown",
+        reply_markup=get_design_gallery_keyboard(cfg, current_style=style_key)
+    )
+
+
+@dp.callback_query(F.data.startswith("pick_"))
+async def pick_design_callback(call: types.CallbackQuery):
+    uid = call.from_user.id
+    cfg = LANG_CONFIG[user_langs.get(uid, "🇺🇿 O'zbekcha")]
+    if uid not in user_sessions:
+        await call.answer("Avval mavzu yozing!", show_alert=True)
+        return
+
+    style_key = call.data.replace("pick_", "")
+    user_sessions[uid]["style_key"] = style_key
     user_sessions[uid]["step"] = "awaiting_notes"
+
+    # Albom rasmlarini tozalash
+    for mid in user_sessions[uid].get("album_ids", []):
+        try:
+            await bot.delete_message(chat_id=call.message.chat.id, message_id=mid)
+        except Exception:
+            pass
+    user_sessions[uid]["album_ids"] = []
+
     await call.message.edit_text(cfg["ask_notes"], parse_mode="Markdown", reply_markup=get_skip_keyboard(cfg))
 
 
@@ -666,7 +481,6 @@ async def build_and_send_outline(uid: int, msg_to_edit: types.Message, cfg: dict
             session["source_text"],
             cfg["prompt_lang"],
             session.get("slide_count", 8),
-            session.get("purpose", "Zamonaviy ekspert sharhi"),
             session.get("notes", "")
         )
         session["outline"] = outline_data
@@ -721,15 +535,20 @@ async def approve_callback(call: types.CallbackQuery):
     pptx_path = f"presentation_{uid}.pptx"
     pdf_path = None
     try:
-        autonomous_data = await asyncio.to_thread(
-            generate_autonomous_slides_json,
+        rich_data = await asyncio.to_thread(
+            generate_rich_presentation_data,
             session["source_text"],
             session["outline"],
             cfg["prompt_lang"],
-            session.get("purpose", "Zamonaviy ekspert sharhi"),
             session.get("notes", "")
         )
-        await asyncio.to_thread(render_autonomous_presentation, autonomous_data, pptx_path)
+        await asyncio.to_thread(
+            build_gamma_presentation,
+            rich_data,
+            pptx_path,
+            cfg,
+            session.get("style_key", "style_1")
+        )
 
         topic_title = session["outline"].get("short_topic", session["display_topic"])
         safe_name = "".join(c for c in topic_title[:25] if c.isalnum() or c in (" ", "-", "_")).strip() or "presentation"
